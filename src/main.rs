@@ -742,6 +742,7 @@ fn build_ui(app: &adw::Application) {
     let files_for_send = selected_files.clone();
     let button_for_send = send_button.clone();
     let result_for_send = send_result_status.clone();
+    let selection_for_send = send_selection_status.clone();
     send_button.connect_activated(move |_| {
         let Some(device_id) = device_for_send.borrow().clone() else {
             result_for_send.set_subtitle("Select a destination device first.");
@@ -760,6 +761,7 @@ fn build_ui(app: &adw::Application) {
         let result = result_for_send.clone();
         let device_check = device_for_send.clone();
         let files_check = files_for_send.clone();
+        let selection = selection_for_send.clone();
         glib::MainContext::default().spawn_local(async move {
             let Some(mut adapter) = backend.borrow_mut().take() else {
                 result.set_subtitle("No sharing backend is available.");
@@ -775,10 +777,16 @@ fn build_ui(app: &adw::Application) {
             *backend.borrow_mut() = Some(adapter);
 
             match outcome {
-                Ok(id) => result.set_subtitle(&format!(
-                    "Request {} submitted. Confirm delivery on the receiving device.",
-                    id.0
-                )),
+                Ok(id) => {
+                    // One click means one request. Keep the selection only when
+                    // submission fails so the user can retry without rechoosing.
+                    files_check.borrow_mut().clear();
+                    selection.set_subtitle("No files selected.");
+                    result.set_subtitle(&format!(
+                        "Request {} submitted. Confirm delivery on the receiving device.",
+                        id.0
+                    ));
+                }
                 Err(error) => result.set_subtitle(error.user_message()),
             }
             button.set_sensitive(send_is_ready(&device_check, &files_check));
