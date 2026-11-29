@@ -166,10 +166,39 @@ fn make_card(title: &str, body: &str) -> adw::PreferencesGroup {
         .build()
 }
 
+const VALENT_LIMITATIONS_SUMMARY: &str =
+    "Experimental backend: one device verified. No receiving, progress, or cancellation.";
 const VALENT_LIMITATIONS: &str = "Device discovery and pairing: experimental session-D-Bus integration, verified with one paired Android device. Sending files: experimental via Valent's verified share.uris action; progress and completion are not exposed by this interface, so confirm delivery on the receiving device. Receiving files, cancellation, transfer history, and router-free/hotspot/Wi-Fi Direct/Bluetooth transfers: not implemented or not verified; no support is claimed.";
 
 fn backend_limitations_card() -> adw::PreferencesGroup {
-    make_card("Current backend: Valent (experimental)", VALENT_LIMITATIONS)
+    make_card("Experimental backend", VALENT_LIMITATIONS_SUMMARY)
+}
+
+fn backend_limitations_details() -> adw::PreferencesGroup {
+    let details = adw::ActionRow::builder()
+        .title("What works and what does not")
+        .subtitle(VALENT_LIMITATIONS)
+        .subtitle_lines(8)
+        .build();
+    let expander = adw::ExpanderRow::builder()
+        .title("Backend limitations")
+        .subtitle(VALENT_LIMITATIONS_SUMMARY)
+        .build();
+    expander.add_row(&details);
+    let group = adw::PreferencesGroup::builder().build();
+    group.add(&expander);
+    group
+}
+
+fn empty_state_group(icon: &str, title: &str, description: &str) -> adw::PreferencesGroup {
+    let page = adw::StatusPage::builder()
+        .icon_name(icon)
+        .title(title)
+        .description(description)
+        .build();
+    let group = adw::PreferencesGroup::builder().build();
+    group.add(&page);
+    group
 }
 
 fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> String {
@@ -523,7 +552,6 @@ fn build_ui(app: &adw::Application) {
         "Send files",
         "Choose a paired device and files, then submit them to the active backend.",
     );
-    send.add(&backend_limitations_card());
     let destination_group = adw::PreferencesGroup::builder()
         .title("Destination")
         .description("Pick a paired device on the Nearby tab, then change it here if needed.")
@@ -562,53 +590,30 @@ fn build_ui(app: &adw::Application) {
     stack.add_titled(&send, Some("send"), "Send files");
 
     // Transfers
-    let transfers = make_page(
-        "Transfers",
-        "Transfer monitoring is unavailable until a real backend transfer flow is integrated.",
-    );
-    transfers.add(&backend_limitations_card());
-    transfers.add(
-        &adw::PreferencesGroup::builder()
-            .title("No transfers yet")
-            .description(
-                "Transfer progress, cancellation, completion, and error states will appear once transfer events are integrated.",
-            )
-            .build(),
-    );
+    let transfers = make_page("Transfers", "Outgoing and incoming transfer activity.");
+    transfers.add(&empty_state_group(
+        "view-list-symbolic",
+        "No transfers to show",
+        "Viloja does not yet receive transfer events from the backend. Confirm delivery on the receiving device.",
+    ));
     stack.add_titled(&transfers, Some("transfers"), "Transfers");
 
     // History
-    let history = make_page(
-        "History",
-        "Viloja does not yet store transfer history because transfers are not integrated.",
-    );
-    history.add(&backend_limitations_card());
-    history.add(
-        &adw::PreferencesGroup::builder()
-            .title("History is empty")
-            .description("Viloja does not record transfer history in this prototype.")
-            .build(),
-    );
+    let history = make_page("History", "Completed and failed transfers.");
+    history.add(&empty_state_group(
+        "folder-open-symbolic",
+        "No history yet",
+        "Transfer history will appear here when the backend exposes transfer outcomes.",
+    ));
     stack.add_titled(&history, Some("history"), "History");
 
     // Settings
-    let settings = make_page(
-        "Settings",
-        "Backend availability and transfer preferences will be configurable when those integrations exist.",
-    );
-    settings.add(&backend_limitations_card());
+    let settings = make_page("Settings", "Backend information and diagnostics.");
+    settings.add(&backend_limitations_details());
     settings.add(&settings_backend_cards);
     settings.add(&make_card(
-        "Receiving",
-        "Receiving preferences will be available when the backend exposes its supported options.",
-    ));
-    settings.add(&make_card(
-        "Downloads",
-        "The download destination has not been configured yet.",
-    ));
-    settings.add(&make_card(
-        "Privacy",
-        "Device visibility and trust controls will be based on the active backend's real capabilities.",
+        "Upcoming settings",
+        "Receiving, download location, privacy controls, and transfer history need real backend support.",
     ));
 
     let diagnostics_group = adw::PreferencesGroup::builder()
