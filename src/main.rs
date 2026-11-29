@@ -60,7 +60,7 @@ fn make_action_row(title: &str) -> adw::ActionRow {
 
 /// Rows added to a `PreferencesGroup` through `add`, tracked so the group can be
 /// cleared without touching its internal header/list widgets.
-type GroupRows = Rc<RefCell<Vec<gtk::Widget>>>;
+type GroupRows = Rc<RefCell<Vec<adw::PreferencesRow>>>;
 
 fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     for row in rows.borrow_mut().drain(..) {
@@ -68,9 +68,28 @@ fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     }
 }
 
-fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<gtk::Widget>) {
-    group.add(row);
-    rows.borrow_mut().push(row.clone().upcast());
+fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<adw::PreferencesRow>) {
+    let row: adw::PreferencesRow = row.clone().upcast();
+    group.add(&row);
+    rows.borrow_mut().push(row);
+}
+
+fn tail_lines(text: &str, limit: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        return "No diagnostic entries.".to_string();
+    }
+    let start = lines.len().saturating_sub(limit);
+    lines[start..].join("\n")
+}
+
+fn device_type_label(device_type: backend::DeviceType) -> &'static str {
+    match device_type {
+        backend::DeviceType::Phone => "Phone",
+        backend::DeviceType::Tablet => "Tablet",
+        backend::DeviceType::Computer => "Computer",
+        backend::DeviceType::Unknown => "Device",
+    }
 }
 
 fn connection_label(device: &backend::Device) -> &'static str {
@@ -102,17 +121,13 @@ fn render_device_list(
     for device in devices {
         let row = adw::ActionRow::builder()
             .title(&device.name)
-            .subtitle(connection_label(&device))
+            .subtitle(&format!(
+                "{} · {}",
+                device_type_label(device.device_type),
+                connection_label(&device)
+            ))
             .activatable(true)
             .build();
-        let icon_name = match device.device_type {
-            backend::DeviceType::Phone => "phone-symbolic",
-            backend::DeviceType::Tablet => "tablet-symbolic",
-            backend::DeviceType::Computer | backend::DeviceType::Unknown => "computer-symbolic",
-        };
-        let icon = gtk::Image::from_icon_name(icon_name);
-        icon.set_pixel_size(32);
-        row.add_prefix(&icon);
 
         let selected = selected_device.clone();
         let selection_status = selection_status.clone();
@@ -635,37 +650,35 @@ fn build_ui(app: &adw::Application) {
     verbosity.connect_selected_notify(|row| diagnostics::set_verbosity(row.selected()));
     diagnostics_group.add(&verbosity);
 
-    let diagnostic_view = gtk::TextView::new();
-    diagnostic_view.set_editable(false);
-    diagnostic_view.set_cursor_visible(false);
-    diagnostic_view.set_monospace(true);
-    diagnostic_view.set_wrap_mode(gtk::WrapMode::WordChar);
-    diagnostic_view.buffer().set_text(&diagnostics::export());
-    let diagnostic_scroll = gtk::ScrolledWindow::new();
-    diagnostic_scroll.set_min_content_height(180);
-    diagnostic_scroll.set_child(Some(&diagnostic_view));
-    diagnostics_group.add(&diagnostic_scroll);
+    let diagnostic_view = adw::ActionRow::builder()
+        .title("Recent diagnostic entries")
+        .subtitle(&tail_lines(&diagnostics::export(), 20))
+        .subtitle_lines(10)
+        .build();
+    diagnostics_group.add(&diagnostic_view);
 
     let refresh_diagnostics = make_action_row("Refresh diagnostics");
-    let refresh_buffer = diagnostic_view.buffer();
-    refresh_diagnostics.connect_activated(move |_| refresh_buffer.set_text(&diagnostics::export()));
+    let view_for_refresh = diagnostic_view.clone();
+    refresh_diagnostics.connect_activated(move |_| {
+        view_for_refresh.set_subtitle(&tail_lines(&diagnostics::export(), 20));
+    });
     diagnostics_group.add(&refresh_diagnostics);
 
     let copy_diagnostics = make_action_row("Copy diagnostics");
-    let diagnostic_buffer = diagnostic_view.buffer();
+    let view_for_copy = diagnostic_view.clone();
     let diagnostic_display = gtk::prelude::WidgetExt::display(&window);
     copy_diagnostics.connect_activated(move |_| {
         let exported = diagnostics::export();
-        diagnostic_buffer.set_text(&exported);
+        view_for_copy.set_subtitle(&tail_lines(&exported, 20));
         diagnostic_display.clipboard().set_text(&exported);
     });
     diagnostics_group.add(&copy_diagnostics);
 
     let clear_diagnostics = make_action_row("Clear diagnostics");
-    let clear_buffer = diagnostic_view.buffer();
+    let view_for_clear = diagnostic_view.clone();
     clear_diagnostics.connect_activated(move |_| {
         diagnostics::clear();
-        clear_buffer.set_text("");
+        view_for_clear.set_subtitle("No diagnostic entries.");
     });
     diagnostics_group.add(&clear_diagnostics);
     settings.add(&diagnostics_group);
@@ -835,6 +848,21 @@ mod tests {
         assert!(clear_selected_device(&selected));
         assert_eq!(selected.borrow().as_deref(), None);
         assert!(!clear_selected_device(&selected));
+    }
+
+    #[test]
+    fn tail_lines_keeps_only_the_newest_entries() {
+        assert_eq!(tail_lines("", 2), "No diagnostic entries.");
+        assert_eq!(tail_lines("a\nb\nc", 2), "b\nc");
+        assert_eq!(tail_lines("a\nb", 5), "a\nb");
+    }
+
+    #[test]
+    fn device_type_label_covers_every_device_type() {
+        assert_eq!(device_type_label(backend::DeviceType::Phone), "Phone");
+        assert_eq!(device_type_label(backend::DeviceType::Tablet), "Tablet");
+        assert_eq!(device_type_label(backend::DeviceType::Computer), "Computer");
+        assert_eq!(device_type_label(backend::DeviceType::Unknown), "Device");
     }
 
     #[test]
