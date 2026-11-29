@@ -42,6 +42,8 @@ Source references:
 
 **Likely limitation:** this is an integration with Valent, not a standalone KDE Connect implementation. Viloja must explain clearly when Valent is missing or not paired, and must not imply it owns the underlying connection.
 
+A read-only runtime probe and an evidence checklist for this POC live in [`docs/VALENT_POC_CHECKLIST.md`](VALENT_POC_CHECKLIST.md). The probe discovers service names and object paths at runtime; it does not activate actions or transfer files.
+
 ## POC B — rquickshare Rust library
 
 ### What source inspection confirms
