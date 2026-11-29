@@ -126,10 +126,11 @@ For each test, record:
 - Wi-Fi adapter and driver: not collected; transfers used the existing Wi-Fi LAN.
 - Network topology: both devices on the same `192.168.0.0/24` network; KDE Connect listener (1716) confirmed open on the phone. Avahi was started after initial discovery failed.
 - Test case and file size: discover service/objects, read device state, enumerate action signatures, and send a one-line harmless text file to the phone.
-- Result: **pass for discovery, pairing state, action signatures, and one outbound transfer**. Well-known name `ca.andyholmes.Valent`, ObjectManager `/ca/andyholmes/Valent`, one device with `State = 3` (CONNECTED | PAIRED), 30 actions including `share.uris` (`as`). `share.uris` was activated with a typed `as` variant through Gio; the user confirmed the file arrived on the phone. An earlier malformed `gdbus call` attempt failed with GLib variant assertions and was not counted as a pass.
+- Result: **pass for discovery, pairing state, action signatures, outbound transfer, and the in-app Send flow**. Well-known name `ca.andyholmes.Valent`, ObjectManager `/ca/andyholmes/Valent`, one device with `State = 3` (CONNECTED | PAIRED), 30 actions including `share.uris` (`as`) and `share.cancel` (`s`). `share.uris` was activated with a typed `as` variant; the user confirmed delivery. Viloja's Send files page produced `valent-send-2` and `viloja-inapp-final.txt` arrived on the phone. An earlier malformed `gdbus call` attempt failed with GLib variant assertions and was not counted as a pass.
+- Stuck batch: repeated rapid test sends accumulated into one Valent transfer shown as "Sending 10 files" and did not complete. Activating `share.cancel` with the transfer ID embedded in the notification ID cleared the batch; a single clean send then arrived. Viloja does not expose cancellation yet.
 - Logs and error summary: probe reports were written to temporary files with hashed device paths; no device identifiers are committed. Valent logged successful pairing and a TOFU certificate acceptance; one earlier `handshake_fiber(): timed out waiting for peer` occurred before pairing.
 - Result: **not tested** for inbound reception, rejected transfer, missing file, disconnected device, and service restart.
-- Follow-up: finish `docs/VALENT_POC_CHECKLIST.md`, then implement the outbound adapter using only the observed action signature. Keep issue #1 open until the remaining boxes have evidence.
+- Follow-up: complete the inbound/failure-path checks in `docs/VALENT_POC_CHECKLIST.md`. Keep issue #1 open until those boxes have evidence.
 
 Until these tests pass, keep both integrations experimental and do not advertise router-free operation.
 

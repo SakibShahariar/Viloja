@@ -1,10 +1,11 @@
 # Valent D-Bus proof-of-concept checklist
 
 Status: **partial**. This checklist supports issue #1. On 2026-11-29 a real
-paired Android device was discovered and a harmless file was sent successfully
-through a verified D-Bus action signature. Inbound reception, failure paths, and
-restart recovery have not been tested yet. No box is checked from source
-inspection, a successful build, or a probe against an unrelated service.
+paired Android device was discovered, and harmless files were delivered both
+through the verified D-Bus action and through Viloja's own Send files page.
+Inbound reception, failure paths, and restart recovery have not been tested yet.
+No box is checked from source inspection, a successful build, or a probe against
+an unrelated service.
 
 ## Preconditions
 
@@ -42,6 +43,7 @@ values from Viloja's source or from a reference project are the installed ones.
 - [x] Enumerate device objects and identify which exported property/state means paired and connected in this exact build. One managed device exported `ca.andyholmes.Valent.Device` with `State = 3`. Valent's own API documentation defines `CONNECTED = 1` and `PAIRED = 2`, so `3` means paired and connected; this agrees with Viloja's existing bit mapping.
 - [x] On a device object, list exported actions (`org.gtk.Actions.List`) and record each action's enabled state and parameter signature (`org.gtk.Actions.Describe`). Confirm that a share action actually exists. 30 actions were observed; `share.uri` = `s`, `share.uris` = `as`, `share.cancel` = `s`, `share.save`/`share.open`/`share.view`/`share.text`/`share.copy` = `s`.
 - [x] Send the harmless test file using only the signatures observed above; confirm the Android device received it. Activated `share.uris` through `Gio.DBusActionGroup` with a correctly typed `as` variant containing `file:///home/sakib/Downloads/viloja-poc-test.txt`; the user confirmed the file arrived on the phone. An earlier `gdbus call` attempt with an incorrectly wrapped parameter produced GLib variant assertions and did not deliver the file; it was not treated as a pass.
+- [x] Send a file from Viloja's Send files page and confirm delivery on the phone. After cancelling an accumulated batch (see below), a fresh file selected in the UI produced `Request valent-send-2 submitted. Confirm delivery on the receiving device.` and the user confirmed the file arrived.
 - [ ] Send a file from Android to the laptop and document whether incoming-transfer state is observable over D-Bus or only through Valent's UI/notifications.
 - [ ] Repeat with an unpaired device, a disconnected device, a rejected transfer, a missing file, and a Valent restart; confirm Viloja can detect each case and recover without crashing.
 - [ ] Record package version, commands, redacted logs, and pass/fail results in `docs/POC_PLAN.md` using the result log template there.
@@ -54,9 +56,10 @@ values from Viloja's source or from a reference project are the installed ones.
 - Probe result: well-known name `ca.andyholmes.Valent`; ObjectManager path `/ca/andyholmes/Valent`; 1 managed object exporting `ca.andyholmes.Valent.Device`, `org.gtk.Actions`, and `org.gtk.Menus`.
 - Action signatures: 30 actions observed; send-relevant ones are `share.uri` (`s`), `share.uris` (`as`), and `share.cancel` (`s`). Valent's source documents that `file://` URIs are converted to file uploads.
 - Outbound file: `share.uris` activated via `Gio.DBusActionGroup` with a typed `as` variant; the user confirmed the harmless test file arrived on the phone. This used the exact signature observed at runtime and the same action Valent's UI invokes.
+- Viloja implementation: the adapter calls `org.gtk.Actions.Activate` with the exact `(sav a{sv})` parameters, and the UI reports only "request submitted". The in-app path was click-tested: `viloja-inapp-final.txt` was selected on the Send files page, produced `valent-send-2`, and arrived on the phone.
+- Repeated attempts: several rapid test sends accumulated into one Valent notification reading "Sending 10 files" and did not complete. Activating the verified `share.cancel` action with the transfer ID from the notification ID cleared the batch; a single clean send then arrived. Viloja does not yet expose cancellation, so users should cancel stuck transfers in Valent.
 - Not tested: inbound file reception and whether its state is observable over D-Bus; unpaired/disconnected/rejected-transfer/missing-file/restart cases; Viloja's own recovery behavior.
-- Viloja implementation: the adapter now activates the same verified action with a typed `as` variant, and the UI reports only "request submitted". The in-app Send button was not click-tested during this session; the equivalent Gio action activation was verified directly on the live bus.
-- Conclusion: discovery, pairing, device-state decoding, and one outbound transfer are evidenced. Issue #1 stays open until the inbound, in-app UI, and failure-path boxes are checked.
+- Conclusion: discovery, pairing, device-state decoding, action signatures, outbound transfer, and the in-app Send flow are evidenced. Issue #1 stays open until the inbound and failure-path boxes are checked.
 
 ## Evidence standard
 
