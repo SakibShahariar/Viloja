@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.SakibShahariar.Viloja</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Viloja</name>
+  <summary>Nearby device discovery and wireless file sharing for GNOME</summary>
+  <description>
+    <p>
+      Viloja is a native GTK4/libadwaita application for nearby device discovery
+      and wireless file sharing. Its long-term goal is a modular sharing hub with
+      independent, capability-reporting protocol backends.
+    </p>
+    <p>
+      Current status: prototype. The GTK interface and an experimental Valent
+      session-D-Bus device query are implemented. Discovery has not been verified
+      against an installed Valent service in a live GNOME session. Pairing is
+      managed by Valent. Sending files, receiving files, transfer progress,
+      cancellation, and history are not implemented yet.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.SakibShahariar.Viloja.desktop</launchable>
+  <url type="homepage">https://github.com/SakibShahariar/Viloja</url>
+  <url type="bugtracker">https://github.com/SakibShahariar/Viloja/issues</url>
+  <developer id="sakib209870@gmail.com">
+    <name>Sakib Shahariar</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-29">
+      <description>
+        <p>Initial prototype: GTK4/libadwaita UI shell and experimental Valent discovery.</p>
+      </description>
+    </release>
+  </releases>
+</component>

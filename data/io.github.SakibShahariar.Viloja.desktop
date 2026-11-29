@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Viloja
+GenericName=File Sharing
+Comment=Experimental nearby device discovery and file sharing prototype
+Exec=viloja
+Icon=io.github.SakibShahariar.Viloja
+Terminal=false
+Categories=Network;FileTransfer;
+StartupNotify=true

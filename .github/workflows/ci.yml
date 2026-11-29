@@ -16,11 +16,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes build-essential pkg-config libgtk-4-dev libadwaita-1-dev
       - name: Check Rust project
-        run: cargo check
+        run: cargo check --locked
+      - name: Validate desktop and AppStream metadata
+        run: |
+          sudo apt-get install --yes desktop-file-utils appstream
+          desktop-file-validate data/io.github.SakibShahariar.Viloja.desktop
+          appstreamcli validate --no-net data/io.github.SakibShahariar.Viloja.metainfo.xml
       - name: Audit dependencies, licenses, and advisories
         uses: EmbarkStudios/cargo-deny-action@v2.1.1
         with:
           command: check
           arguments: --all-features
       - name: Run Rust tests
-        run: cargo test --all-targets
+        run: cargo test --locked --all-targets

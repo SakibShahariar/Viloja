@@ -13,7 +13,7 @@ if [[ ! -f "$repo_root/Cargo.toml" ]]; then
 fi
 
 echo "Building Viloja (release)..."
-cargo build --release --manifest-path "$repo_root/Cargo.toml"
+cargo build --release --locked --manifest-path "$repo_root/Cargo.toml"
 
 install -Dm755 "$repo_root/target/release/viloja" "$destdir$prefix/bin/viloja"
 
@@ -32,26 +32,16 @@ if [[ -n "$icon_source" ]]; then
         *) icon_dir="$destdir$prefix/share/icons/hicolor/512x512/apps" ;;
     esac
     install -Dm644 "$icon_source" "$icon_dir/$desktop_id.$icon_ext"
-    icon_line="Icon=$desktop_id"
-else
-    icon_line="Icon=folder-publicshare-symbolic"
 fi
 
 desktop_dir="$destdir$prefix/share/applications"
-mkdir -p "$desktop_dir"
-cat > "$desktop_dir/$desktop_id.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Version=1.0
-Name=Viloja
-GenericName=File Sharing
-Comment=Experimental nearby device sharing prototype
-Exec="$prefix/bin/viloja"
-$icon_line
-Terminal=false
-Categories=Network;FileTransfer;
-StartupNotify=true
-EOF
+install -Dm644 "$repo_root/data/$desktop_id.desktop" "$desktop_dir/$desktop_id.desktop"
+# The shipped entry uses Exec=viloja; point it at the effective install prefix.
+sed -i "s|^Exec=.*|Exec=\"$prefix/bin/viloja\"|" "$desktop_dir/$desktop_id.desktop"
+
+metainfo_dir="$destdir$prefix/share/metainfo"
+install -Dm644 "$repo_root/data/$desktop_id.metainfo.xml" \
+  "$metainfo_dir/$desktop_id.metainfo.xml"
 
 if [[ -z "$destdir" ]]; then
     if command -v update-desktop-database >/dev/null 2>&1; then
@@ -64,6 +54,7 @@ fi
 
 echo "Installed $prefix/bin/viloja"
 echo "Installed $prefix/share/applications/$desktop_id.desktop"
+echo "Installed $prefix/share/metainfo/$desktop_id.metainfo.xml"
 if [[ -n "$icon_source" ]]; then
     echo "Installed $prefix/share/icons/hicolor/*/apps/$desktop_id.$icon_ext"
 fi

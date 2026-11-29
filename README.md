@@ -46,13 +46,13 @@ The first Cargo build will download Rust dependencies. The application currently
 
 ## Install for the current user
 
-Viloja is not packaged as an RPM or Flatpak yet. To build a release binary and install a GNOME launcher for your user account:
+No published RPM or Flatpak package is available yet. To build a release binary from the committed lockfile and install a GNOME launcher for your user account:
 
 ```sh
 ./scripts/install-user.sh
 ```
 
-The script installs the binary to `~/.local/bin/viloja`, a desktop entry to `~/.local/share/applications/io.github.SakibShahariar.Viloja.desktop`, and the bundled scalable icon from `data/viloja.svg` into the user's hicolor icon theme. It refreshes the desktop entry and icon caches when the corresponding tools are available. The native development dependencies above are needed to build; running the installed binary needs the GTK4 and libadwaita runtime libraries already present on a Fedora GNOME system.
+The script installs the binary to `~/.local/bin/viloja`, the desktop entry and AppStream metadata from `data/` to `~/.local/share/applications/` and `~/.local/share/metainfo/`, and the bundled scalable icon from `data/viloja.svg` into the user's hicolor icon theme. It refreshes the desktop entry and icon caches when the corresponding tools are available. The native development dependencies above are needed to build; running the installed binary needs the GTK4 and libadwaita runtime libraries already present on a Fedora GNOME system.
 
 Override the install prefix with `VILOJA_PREFIX`, and use `DESTDIR` for staged installs. For example:
 
@@ -65,8 +65,20 @@ To uninstall a default user-local install:
 ```sh
 rm -f ~/.local/bin/viloja \
   ~/.local/share/applications/io.github.SakibShahariar.Viloja.desktop \
+  ~/.local/share/metainfo/io.github.SakibShahariar.Viloja.metainfo.xml \
   ~/.local/share/icons/hicolor/scalable/apps/io.github.SakibShahariar.Viloja.svg
 ```
+
+## Packaging
+
+`packaging/viloja.spec` is a Fedora RPM spec for the prototype. It builds with `cargo build --release --locked` and installs the binary, desktop entry, AppStream metadata, icon, and license. Build a source archive from the revision you want to package, then run `rpmbuild`:
+
+```sh
+git archive --format=tar.gz --prefix=viloja-0.1.0/ -o viloja-0.1.0.tar.gz HEAD
+rpmbuild -ba packaging/viloja.spec --define "_sourcedir $PWD"
+```
+
+The desktop entry and AppStream metadata are validated with `desktop-file-validate` and `appstreamcli validate --no-net` in CI. RPM spec syntax was checked locally with `rpmspec -P`, but building and installing the package on a Fedora GNOME system has not been verified; keep that validation open until it is run on the target environment. Flatpak/Flathub packaging is still under evaluation and is not provided yet.
 
 ## Planned experience
 
