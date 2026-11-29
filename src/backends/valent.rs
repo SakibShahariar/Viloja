@@ -700,3 +700,89 @@ mod valent_backend_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod parser_tests {
+    use super::*;
+
+    #[test]
+    fn valent_device_parser_extracts_devices_and_ignores_other_interfaces() {
+        let object_manager_type = glib::VariantTy::new("(a{oa{sa{sv}}})")
+            .expect("ObjectManager reply type should be valid");
+        let reply = glib::Variant::parse(
+            Some(object_manager_type),
+            "({
+                objectpath '/ca/andyholmes/Valent/devices/zeta': {
+                    'ca.andyholmes.Valent.Device': {
+                        'Id': <'zeta-id'>,
+                        'Name': <'Zeta phone'>,
+                        'IconName': <'phone-symbolic'>,
+                        'State': <uint32 2>
+                    },
+                    'org.example.Unrelated': {
+                        'Name': <'Must be ignored'>
+                    }
+                },
+                objectpath '/ca/andyholmes/Valent/devices/alpha': {
+                    'ca.andyholmes.Valent.Device': {
+                        'Id': <'alpha-id'>,
+                        'Name': <'Alpha phone'>,
+                        'State': <uint32 1>
+                    }
+                }
+            },)",
+        )
+        .expect("fixture should match the ObjectManager reply signature");
+
+        let devices = parse_valent_devices(&reply);
+
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[0].id, "alpha-id");
+        assert_eq!(devices[0].name, "Alpha phone");
+        assert_eq!(devices[0].state, 1);
+        assert_eq!(devices[1].id, "zeta-id");
+        assert_eq!(devices[1].name, "Zeta phone");
+        assert_eq!(devices[1].icon_name, "phone-symbolic");
+        assert_eq!(devices[1].state, 2);
+    }
+
+    #[test]
+    fn valent_device_parser_falls_back_from_blank_or_mistyped_metadata() {
+        let object_manager_type = glib::VariantTy::new("(a{oa{sa{sv}}})")
+            .expect("ObjectManager reply type should be valid");
+        let reply = glib::Variant::parse(
+            Some(object_manager_type),
+            "({
+                objectpath '/ca/andyholmes/Valent/devices/fallback': {
+                    'ca.andyholmes.Valent.Device': {
+                        'Id': <''>,
+                        'Name': <'   '>,
+                        'State': <uint32 0>
+                    }
+                },
+                objectpath '/ca/andyholmes/Valent/devices/valid': {
+                    'ca.andyholmes.Valent.Device': {
+                        'Id': <' valid-id '>,
+                        'Name': <'  Android phone  '>,
+                        'State': <uint32 1>
+                    }
+                }
+            },)",
+        )
+        .expect("fixture should match the ObjectManager reply signature");
+
+        let devices = parse_valent_devices(&reply);
+        let fallback = devices
+            .iter()
+            .find(|device| device.id.ends_with("/fallback"))
+            .expect("fallback device should be retained");
+        assert_eq!(fallback.id, "/ca/andyholmes/Valent/devices/fallback");
+        assert_eq!(fallback.name, "Unnamed device");
+
+        let valid = devices
+            .iter()
+            .find(|device| device.id == "valid-id")
+            .expect("valid device should be retained");
+        assert_eq!(valid.name, "Android phone");
+    }
+}

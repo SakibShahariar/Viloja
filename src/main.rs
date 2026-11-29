@@ -1,6 +1,6 @@
 mod backend;
+mod backends;
 mod diagnostics;
-mod valent;
 
 use adw::prelude::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
@@ -234,15 +234,17 @@ fn build_ui(app: &adw::Application) {
         .default_height(700)
         .build();
 
-    let backend: BackendSlot = Rc::new(RefCell::new(Some(valent::create_backend())));
-    let backend_snapshot = backend
-        .borrow()
-        .as_ref()
-        .expect("the backend is initialized before the UI is built")
-        .snapshot();
+    // The application only knows the shared contract and the neutral adapter
+    // factory; it never constructs a protocol-specific backend itself.
+    let available_backends = backends::default_backends();
     let mut initial_registry = backend::BackendRegistry::default();
-    initial_registry.register(backend_snapshot);
+    for adapter in &available_backends {
+        initial_registry.register(adapter.snapshot());
+    }
     let backend_registry = Rc::new(RefCell::new(initial_registry));
+    // Only one adapter can be active in the current UI; the remaining adapters,
+    // if any, are still represented in the registry's capability cards.
+    let backend: BackendSlot = Rc::new(RefCell::new(available_backends.into_iter().next()));
     let (event_sender, event_receiver) = mpsc::channel::<backend::BackendEvent>();
     let known_devices: Rc<RefCell<HashMap<backend::DeviceId, backend::Device>>> =
         Rc::new(RefCell::new(HashMap::new()));
@@ -264,6 +266,9 @@ fn build_ui(app: &adw::Application) {
         .title("Status")
         .subtitle("Starting device discovery…")
         .build();
+    if backend.borrow().is_none() {
+        discovery_status.set_subtitle("No sharing backends are available.");
+    }
     let refresh_button = make_action_row("Refresh devices");
     refresh_button.add_css_class("suggested-action");
     refresh_button.set_sensitive(false);
@@ -652,7 +657,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::valent::parse_valent_devices;
 
     fn backend_device(name: &str) -> backend::Device {
         backend::Device {
@@ -711,7 +715,17 @@ mod tests {
 
     #[test]
     fn capability_report_comes_from_the_shared_backend_snapshot() {
-        let snapshot = valent::backend_snapshot(backend::BackendState::Stopped);
+        // A neutral fixture: this test verifies UI formatting from the shared
+        // snapshot type, not any protocol adapter's internal snapshot helper.
+        let snapshot = backend::BackendSnapshot {
+            id: backend::BackendId("experimental-backend".into()),
+            display_name: "Experimental backend".into(),
+            state: backend::BackendState::Stopped,
+            capabilities: backend::BackendCapabilities {
+                discovery: true,
+                ..Default::default()
+            },
+        };
         let report = backend_capabilities_text(&snapshot);
 
         assert!(report.contains("Availability: stopped"));
@@ -721,87 +735,6 @@ mod tests {
         assert!(report.contains("Receive files: unavailable"));
         assert!(report.contains("Transfer cancellation: unavailable"));
         assert!(report.contains("Router-free transfer: unknown"));
-    }
-
-    #[test]
-    fn valent_device_parser_extracts_devices_and_ignores_other_interfaces() {
-        let object_manager_type = glib::VariantTy::new("(a{oa{sa{sv}}})")
-            .expect("ObjectManager reply type should be valid");
-        let reply = glib::Variant::parse(
-            Some(object_manager_type),
-            "({
-                objectpath '/ca/andyholmes/Valent/devices/zeta': {
-                    'ca.andyholmes.Valent.Device': {
-                        'Id': <'zeta-id'>,
-                        'Name': <'Zeta phone'>,
-                        'IconName': <'phone-symbolic'>,
-                        'State': <uint32 2>
-                    },
-                    'org.example.Unrelated': {
-                        'Name': <'Must be ignored'>
-                    }
-                },
-                objectpath '/ca/andyholmes/Valent/devices/alpha': {
-                    'ca.andyholmes.Valent.Device': {
-                        'Id': <'alpha-id'>,
-                        'Name': <'Alpha phone'>,
-                        'State': <uint32 1>
-                    }
-                }
-            },)",
-        )
-        .expect("fixture should match the ObjectManager reply signature");
-
-        let devices = parse_valent_devices(&reply);
-
-        assert_eq!(devices.len(), 2);
-        assert_eq!(devices[0].id, "alpha-id");
-        assert_eq!(devices[0].name, "Alpha phone");
-        assert_eq!(devices[0].state, 1);
-        assert_eq!(devices[1].id, "zeta-id");
-        assert_eq!(devices[1].name, "Zeta phone");
-        assert_eq!(devices[1].icon_name, "phone-symbolic");
-        assert_eq!(devices[1].state, 2);
-    }
-
-    #[test]
-    fn valent_device_parser_falls_back_from_blank_or_mistyped_metadata() {
-        let object_manager_type = glib::VariantTy::new("(a{oa{sa{sv}}})")
-            .expect("ObjectManager reply type should be valid");
-        let reply = glib::Variant::parse(
-            Some(object_manager_type),
-            "({
-                objectpath '/ca/andyholmes/Valent/devices/fallback': {
-                    'ca.andyholmes.Valent.Device': {
-                        'Id': <''>,
-                        'Name': <'   '>,
-                        'State': <uint32 0>
-                    }
-                },
-                objectpath '/ca/andyholmes/Valent/devices/valid': {
-                    'ca.andyholmes.Valent.Device': {
-                        'Id': <' valid-id '>,
-                        'Name': <'  Android phone  '>,
-                        'State': <uint32 1>
-                    }
-                }
-            },)",
-        )
-        .expect("fixture should match the ObjectManager reply signature");
-
-        let devices = parse_valent_devices(&reply);
-        let fallback = devices
-            .iter()
-            .find(|device| device.id.ends_with("/fallback"))
-            .expect("fallback device should be retained");
-        assert_eq!(fallback.id, "/ca/andyholmes/Valent/devices/fallback");
-        assert_eq!(fallback.name, "Unnamed device");
-
-        let valid = devices
-            .iter()
-            .find(|device| device.id == "valid-id")
-            .expect("valid device should be retained");
-        assert_eq!(valid.name, "Android phone");
     }
 
     #[test]
