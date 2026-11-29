@@ -308,13 +308,7 @@ fn build_ui(app: &adw::Application) {
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
     stack.set_hexpand(true);
-    // Labels-only mode avoids AdwViewSwitcher's placeholder image for pages
-    // without icon names, so the header shows just the page names.
-    let switcher = adw::InlineViewSwitcher::builder()
-        .stack(&stack)
-        .display_mode(adw::InlineViewSwitcherDisplayMode::Labels)
-        .build();
-    header.set_title_widget(Some(&switcher));
+    // The title widget is attached after all pages are registered below.
 
     // Nearby
     let nearby = make_page(
@@ -688,6 +682,46 @@ fn build_ui(app: &adw::Application) {
     diagnostics_group.add(&clear_diagnostics);
     settings.add(&diagnostics_group);
     stack.add_titled(&settings, Some("settings"), "Settings");
+
+    // Text-only tab bar. AdwViewSwitcher renders a placeholder image for pages
+    // without icon names, so a linked set of toggle buttons gives clean labels
+    // without requiring a newer libadwaita than the CI image provides.
+    let tabs = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .build();
+    tabs.add_css_class("linked");
+    let mut tab_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
+    for (name, label) in [
+        ("nearby", "Nearby"),
+        ("send", "Send files"),
+        ("transfers", "Transfers"),
+        ("history", "History"),
+        ("settings", "Settings"),
+    ] {
+        let button = gtk::ToggleButton::builder().label(label).build();
+        let stack_for_button = stack.clone();
+        let page_name = name.to_string();
+        button.connect_toggled(move |button| {
+            if button.is_active() {
+                if let Some(child) = stack_for_button.child_by_name(&page_name) {
+                    stack_for_button.set_visible_child(&child);
+                }
+            }
+        });
+        tabs.append(&button);
+        tab_buttons.push((name.to_string(), button));
+    }
+    let buttons_for_sync = tab_buttons.clone();
+    stack.connect_visible_child_notify(move |stack| {
+        let current = stack.visible_child_name().map(|name| name.to_string());
+        for (name, button) in &buttons_for_sync {
+            let should_be_active = current.as_deref() == Some(name.as_str());
+            if button.is_active() != should_be_active {
+                button.set_active(should_be_active);
+            }
+        }
+    });
+    header.set_title_widget(Some(&tabs));
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
