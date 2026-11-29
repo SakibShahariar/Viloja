@@ -117,18 +117,19 @@ For each test, record:
 - Logs and error summary (redact names, IP/MAC addresses, tokens, and personal file paths):
 - Follow-up issue:
 
-### Result log: Valent read-only probe (2026-11-29, partial)
+### Result log: Valent D-Bus POC (2026-11-29, partial)
 
-- Date and Viloja commit: 2026-11-29, `bcc5d48` (probe name-selection fix applied in the following commit).
+- Date and Viloja commit: 2026-11-29, `f0ea3c5` (probe name-selection fix) plus later uncommitted checklist updates.
 - Backend and exact version/commit: Valent `1.0.0.alpha.49`, official nightly Flatpak `ca.andyholmes.Valent` (branch `master`) from `https://valent.andyholmes.ca/valent.flatpakref`; upstream `andyholmes/valent` main branch.
 - Fedora version, kernel, Rust/toolchain: Fedora 45; live GNOME session; Rust stable.
-- Android version and Quick Share/KDE Connect app version: not available (no paired device).
-- Wi-Fi adapter and driver: not collected; no network transfer was attempted.
-- Network topology: not applicable to this read-only D-Bus probe.
-- Test case and file size: enumerate session-bus service, ObjectManager path, and managed objects; no file.
-- Result: **blocked for transfer evidence**. Well-known name `ca.andyholmes.Valent` and ObjectManager path `/ca/andyholmes/Valent` were discovered at runtime; 0 managed objects were present, so no device state or action signature could be observed.
-- Logs and error summary: probe wrote a redacted report to a temporary file; it contained only the service name, object path, and a redacted bus-owner line. No device identifiers were present.
-- Follow-up: pair an Android device, complete `docs/VALENT_POC_CHECKLIST.md`, and keep issue #1 open until transfer evidence exists.
+- Android version and Quick Share/KDE Connect app version: Android phone (model withheld from committed logs); KDE Connect app version not recorded.
+- Wi-Fi adapter and driver: not collected; transfers used the existing Wi-Fi LAN.
+- Network topology: both devices on the same `192.168.0.0/24` network; KDE Connect listener (1716) confirmed open on the phone. Avahi was started after initial discovery failed.
+- Test case and file size: discover service/objects, read device state, enumerate action signatures, and send a one-line harmless text file to the phone.
+- Result: **pass for discovery, pairing state, action signatures, and one outbound transfer**. Well-known name `ca.andyholmes.Valent`, ObjectManager `/ca/andyholmes/Valent`, one device with `State = 3` (CONNECTED | PAIRED), 30 actions including `share.uris` (`as`). `share.uris` was activated with a typed `as` variant through Gio; the user confirmed the file arrived on the phone. An earlier malformed `gdbus call` attempt failed with GLib variant assertions and was not counted as a pass.
+- Logs and error summary: probe reports were written to temporary files with hashed device paths; no device identifiers are committed. Valent logged successful pairing and a TOFU certificate acceptance; one earlier `handshake_fiber(): timed out waiting for peer` occurred before pairing.
+- Result: **not tested** for inbound reception, rejected transfer, missing file, disconnected device, and service restart.
+- Follow-up: finish `docs/VALENT_POC_CHECKLIST.md`, then implement the outbound adapter using only the observed action signature. Keep issue #1 open until the remaining boxes have evidence.
 
 Until these tests pass, keep both integrations experimental and do not advertise router-free operation.
 

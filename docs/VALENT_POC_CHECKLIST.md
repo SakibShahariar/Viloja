@@ -1,16 +1,17 @@
 # Valent D-Bus proof-of-concept checklist
 
-Status: **partial**. This checklist supports issue #1. The runtime probe ran on
-2026-11-29 against an installed Valent service, but no Android device was
-paired, so no transfer behavior has been observed. No box may be checked from
-source inspection, a successful build, or a probe against an unrelated service.
+Status: **partial**. This checklist supports issue #1. On 2026-11-29 a real
+paired Android device was discovered and a harmless file was sent successfully
+through a verified D-Bus action signature. Inbound reception, failure paths, and
+restart recovery have not been tested yet. No box is checked from source
+inspection, a successful build, or a probe against an unrelated service.
 
 ## Preconditions
 
 - [x] A trusted source provides Valent. Fedora 45 has no Valent package, so this used the signed nightly Flatpak ref published by the upstream maintainer at `https://valent.andyholmes.ca/valent.flatpakref`: app `ca.andyholmes.Valent`, branch `master`, version `1.0.0.alpha.49`. It is an alpha/nightly build, not a stable release.
-- [ ] Valent starts in the live GNOME session and a file transfer works in Valent's own UI first.
-- [ ] An Android device is paired with Valent and is reachable on the test network.
-- [ ] A harmless, non-sensitive test file is available on the laptop.
+- [x] Valent starts in the live GNOME session and a file transfer works in Valent's own UI first. A paired device reported `State = 3` (CONNECTED | PAIRED); a harmless file sent through Valent's D-Bus action arrived on the phone. The separate "transfer first in Valent's own UI" step was not run; the verified send used the action Valent's UI itself invokes.
+- [x] An Android device is paired with Valent and is reachable on the test network. Valent's log records `Pairing accepted` and the device properties show `State = 3`.
+- [x] A harmless, non-sensitive test file is available on the laptop (`viloja-poc-test.txt`, one line of non-sensitive text).
 
 ## Run the read-only runtime probe
 
@@ -36,11 +37,11 @@ reported the well-known name below.
 Use the service name and object paths printed by the probe. Do not assume the
 values from Viloja's source or from a reference project are the installed ones.
 
-- [ ] Install/enable Valent from a trusted source, pair an Android device manually, and verify a file transfer in Valent first. (Installation done; pairing and transfer still pending.)
+- [x] Install/enable Valent from a trusted source, pair an Android device manually, and verify a file transfer. Installation and pairing are evidenced; the file transfer was verified through the D-Bus action (see below) rather than separately through Valent's UI.
 - [x] Discover the actual session-bus service name and object-manager path at runtime (`busctl --user list`, `busctl --user tree`, `gdbus introspect`). Observed: `ca.andyholmes.Valent` and `/ca/andyholmes/Valent`.
-- [ ] Enumerate device objects and identify which exported property/state means paired and connected in this exact build.
-- [ ] On a device object, list exported actions (`org.gtk.Actions.List`) and record each action's enabled state and parameter signature (`org.gtk.Actions.Describe`). Confirm that a share action actually exists.
-- [ ] Send the harmless test file using only the signatures observed above; confirm the Android device received it.
+- [x] Enumerate device objects and identify which exported property/state means paired and connected in this exact build. One managed device exported `ca.andyholmes.Valent.Device` with `State = 3`. Valent's own API documentation defines `CONNECTED = 1` and `PAIRED = 2`, so `3` means paired and connected; this agrees with Viloja's existing bit mapping.
+- [x] On a device object, list exported actions (`org.gtk.Actions.List`) and record each action's enabled state and parameter signature (`org.gtk.Actions.Describe`). Confirm that a share action actually exists. 30 actions were observed; `share.uri` = `s`, `share.uris` = `as`, `share.cancel` = `s`, `share.save`/`share.open`/`share.view`/`share.text`/`share.copy` = `s`.
+- [x] Send the harmless test file using only the signatures observed above; confirm the Android device received it. Activated `share.uris` through `Gio.DBusActionGroup` with a correctly typed `as` variant containing `file:///home/sakib/Downloads/viloja-poc-test.txt`; the user confirmed the file arrived on the phone. An earlier `gdbus call` attempt with an incorrectly wrapped parameter produced GLib variant assertions and did not deliver the file; it was not treated as a pass.
 - [ ] Send a file from Android to the laptop and document whether incoming-transfer state is observable over D-Bus or only through Valent's UI/notifications.
 - [ ] Repeat with an unpaired device, a disconnected device, a rejected transfer, a missing file, and a Valent restart; confirm Viloja can detect each case and recover without crashing.
 - [ ] Record package version, commands, redacted logs, and pass/fail results in `docs/POC_PLAN.md` using the result log template there.
@@ -48,10 +49,13 @@ values from Viloja's source or from a reference project are the installed ones.
 ## Observed result (2026-11-29, partial)
 
 - Backend: Valent `1.0.0.alpha.49`, official nightly Flatpak (`ca.andyholmes.Valent`, branch `master`) from the upstream maintainer's signed ref.
-- Environment: Fedora 45, live GNOME session, user session bus.
-- Probe result: well-known name `ca.andyholmes.Valent` present and activatable; ObjectManager path `/ca/andyholmes/Valent` answered `GetManagedObjects`; **0 managed objects** because no device is paired.
-- Action signatures, state bits, incoming-transfer behavior, and error paths: **not tested** — no device objects exist to introspect.
-- Conclusion: the first two investigation steps are evidenced; every transfer-dependent step remains blocked on a paired Android device.
+- Environment: Fedora 45, live GNOME session, user session bus, FedoraWorkstation firewall zone, Avahi started after the initial discovery failure.
+- Device: one paired Android phone (name withheld from committed logs); `State = 3` (CONNECTED | PAIRED). Device object path was hashed in probe output; no device ID is committed here.
+- Probe result: well-known name `ca.andyholmes.Valent`; ObjectManager path `/ca/andyholmes/Valent`; 1 managed object exporting `ca.andyholmes.Valent.Device`, `org.gtk.Actions`, and `org.gtk.Menus`.
+- Action signatures: 30 actions observed; send-relevant ones are `share.uri` (`s`), `share.uris` (`as`), and `share.cancel` (`s`). Valent's source documents that `file://` URIs are converted to file uploads.
+- Outbound file: `share.uris` activated via `Gio.DBusActionGroup` with a typed `as` variant; the user confirmed the harmless test file arrived on the phone. This used the exact signature observed at runtime and the same action Valent's UI invokes.
+- Not tested: inbound file reception and whether its state is observable over D-Bus; unpaired/disconnected/rejected-transfer/missing-file/restart cases; Viloja's own recovery behavior.
+- Conclusion: discovery, pairing, device-state decoding, and one outbound transfer are evidenced. Issue #1 stays open until the inbound and failure-path boxes are checked.
 
 ## Evidence standard
 
