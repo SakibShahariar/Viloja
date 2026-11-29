@@ -311,6 +311,16 @@ fn build_ui(app: &adw::Application) {
     let switcher = adw::ViewSwitcher::builder().stack(&stack).build();
     header.set_title_widget(Some(&switcher));
 
+    // AdwViewSwitcher reserves an icon slot even when pages have no icon name,
+    // which leaves empty squares above the labels. Keep the text tabs only.
+    let switcher_style = gtk::CssProvider::new();
+    switcher_style.load_from_data("adw-view-switcher image { display: none; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::prelude::WidgetExt::display(&window),
+        &switcher_style,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+
     // Nearby
     let nearby = make_page(
         "Nearby",
