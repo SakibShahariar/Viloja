@@ -291,13 +291,38 @@ fn build_ui(app: &adw::Application) {
         .title("Selected destination")
         .subtitle("No device selected.")
         .build();
+    let destination_status = adw::ActionRow::builder()
+        .title("Destination")
+        .subtitle("No device selected — choose one in Nearby.")
+        .build();
+    let change_destination = make_action_row("Change destination…");
+    let stack_for_destination = stack.clone();
+    let nearby_for_destination = nearby.clone();
+    change_destination.connect_activated(move |_| {
+        stack_for_destination.set_visible_child(&nearby_for_destination);
+    });
+
     let send_state_device = selected_device.clone();
     let send_state_files = selected_files.clone();
     let send_state_button = send_button.clone();
+    let devices_for_destination = known_devices.clone();
+    let destination_for_status = destination_status.clone();
     selection_status.connect_subtitle_notify(move |_| {
         send_state_button.set_sensitive(
             send_state_device.borrow().is_some() && !send_state_files.borrow().is_empty(),
         );
+        let name = send_state_device
+            .borrow()
+            .as_ref()
+            .and_then(|id| {
+                devices_for_destination
+                    .borrow()
+                    .iter()
+                    .find(|(device_id, _)| &device_id.0 == id)
+                    .map(|(_, device)| device.name.clone())
+            })
+            .unwrap_or_else(|| "No device selected".to_string());
+        destination_for_status.set_subtitle(&format!("Destination: {name}"));
     });
     let selection_group = adw::PreferencesGroup::builder().title("Selection").build();
     selection_group.add(&selection_status);
@@ -491,6 +516,13 @@ fn build_ui(app: &adw::Application) {
         "Choose a paired device and files, then submit them to the active backend.",
     );
     send.add(&backend_limitations_card());
+    let destination_group = adw::PreferencesGroup::builder()
+        .title("Destination")
+        .description("Pick a paired device on the Nearby tab, then change it here if needed.")
+        .build();
+    destination_group.add(&destination_status);
+    destination_group.add(&change_destination);
+    send.add(&destination_group);
     let choose_group = adw::PreferencesGroup::builder()
         .title("Select files")
         .description("Select one or more files, then use Send selected files.")
