@@ -85,7 +85,10 @@ say ""
 service_line=""
 service_name="$bus_override"
 if [[ -z "$service_name" ]]; then
-    service_line="$(busctl --user --no-pager list | awk 'NR > 1 {print}' | grep -i valent | head -n 1 || true)"
+    # Prefer well-known names: a running service also has a transient :1.x
+    # connection name whose process label contains "valent".
+    service_line="$(busctl --user --no-pager list | awk 'NR > 1 {print}' \
+        | grep -i valent | grep -v '^:' | head -n 1 || true)"
     if [[ -z "$service_line" ]]; then
         say "Status: no Valent-style service found on the session bus."
         say "Result: BLOCKED - install Valent and pair an Android device before continuing."

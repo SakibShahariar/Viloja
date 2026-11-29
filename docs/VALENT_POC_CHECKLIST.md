@@ -1,14 +1,13 @@
 # Valent D-Bus proof-of-concept checklist
 
-Status: **not executed**. This checklist supports issue #1. It requires an
-installed Valent build, a live GNOME session, and a paired Android device, none
-of which were available when this document was written. No box may be checked
-from source inspection, a successful build, or a probe against an unrelated
-service.
+Status: **partial**. This checklist supports issue #1. The runtime probe ran on
+2026-11-29 against an installed Valent service, but no Android device was
+paired, so no transfer behavior has been observed. No box may be checked from
+source inspection, a successful build, or a probe against an unrelated service.
 
 ## Preconditions
 
-- [ ] A trusted Fedora package/source provides Valent; record its exact version and commit.
+- [x] A trusted source provides Valent. Fedora 45 has no Valent package, so this used the signed nightly Flatpak ref published by the upstream maintainer at `https://valent.andyholmes.ca/valent.flatpakref`: app `ca.andyholmes.Valent`, branch `master`, version `1.0.0.alpha.49`. It is an alpha/nightly build, not a stable release.
 - [ ] Valent starts in the live GNOME session and a file transfer works in Valent's own UI first.
 - [ ] An Android device is paired with Valent and is reachable on the test network.
 - [ ] A harmless, non-sensitive test file is available on the laptop.
@@ -25,24 +24,34 @@ report before sharing it because host or device names may still be identifying.
 bash scripts/probe-valent-dbus.sh -o valent-probe.txt
 ```
 
-The harness was syntax-checked with `bash -n`/`shellcheck` and exercised against
-an unrelated GNOME service to verify its discovery and parsing code. On the
-development machine used to write it, Valent was not installed, so the real
-probe exited with `BLOCKED`. That is not evidence about Valent.
+The harness was syntax-checked with `bash -n`/`shellcheck`, exercised against
+an unrelated GNOME service, then run against the installed Valent service. The
+first real run exposed a bug: the harness selected the transient `:1.x` bus
+connection name instead of the well-known name because both lines in `busctl
+list` mention "valent". It now filters out connection names; the corrected run
+reported the well-known name below.
 
 ## Investigation checklist
 
 Use the service name and object paths printed by the probe. Do not assume the
 values from Viloja's source or from a reference project are the installed ones.
 
-- [ ] Install/enable Valent from a trusted source, pair an Android device manually, and verify a file transfer in Valent first.
-- [ ] Discover the actual session-bus service name and object-manager path at runtime (`busctl --user list`, `busctl --user tree`, `gdbus introspect`).
+- [ ] Install/enable Valent from a trusted source, pair an Android device manually, and verify a file transfer in Valent first. (Installation done; pairing and transfer still pending.)
+- [x] Discover the actual session-bus service name and object-manager path at runtime (`busctl --user list`, `busctl --user tree`, `gdbus introspect`). Observed: `ca.andyholmes.Valent` and `/ca/andyholmes/Valent`.
 - [ ] Enumerate device objects and identify which exported property/state means paired and connected in this exact build.
 - [ ] On a device object, list exported actions (`org.gtk.Actions.List`) and record each action's enabled state and parameter signature (`org.gtk.Actions.Describe`). Confirm that a share action actually exists.
 - [ ] Send the harmless test file using only the signatures observed above; confirm the Android device received it.
 - [ ] Send a file from Android to the laptop and document whether incoming-transfer state is observable over D-Bus or only through Valent's UI/notifications.
 - [ ] Repeat with an unpaired device, a disconnected device, a rejected transfer, a missing file, and a Valent restart; confirm Viloja can detect each case and recover without crashing.
 - [ ] Record package version, commands, redacted logs, and pass/fail results in `docs/POC_PLAN.md` using the result log template there.
+
+## Observed result (2026-11-29, partial)
+
+- Backend: Valent `1.0.0.alpha.49`, official nightly Flatpak (`ca.andyholmes.Valent`, branch `master`) from the upstream maintainer's signed ref.
+- Environment: Fedora 45, live GNOME session, user session bus.
+- Probe result: well-known name `ca.andyholmes.Valent` present and activatable; ObjectManager path `/ca/andyholmes/Valent` answered `GetManagedObjects`; **0 managed objects** because no device is paired.
+- Action signatures, state bits, incoming-transfer behavior, and error paths: **not tested** — no device objects exist to introspect.
+- Conclusion: the first two investigation steps are evidenced; every transfer-dependent step remains blocked on a paired Android device.
 
 ## Evidence standard
 

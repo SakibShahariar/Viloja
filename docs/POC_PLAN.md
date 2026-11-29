@@ -117,6 +117,19 @@ For each test, record:
 - Logs and error summary (redact names, IP/MAC addresses, tokens, and personal file paths):
 - Follow-up issue:
 
+### Result log: Valent read-only probe (2026-11-29, partial)
+
+- Date and Viloja commit: 2026-11-29, `bcc5d48` (probe name-selection fix applied in the following commit).
+- Backend and exact version/commit: Valent `1.0.0.alpha.49`, official nightly Flatpak `ca.andyholmes.Valent` (branch `master`) from `https://valent.andyholmes.ca/valent.flatpakref`; upstream `andyholmes/valent` main branch.
+- Fedora version, kernel, Rust/toolchain: Fedora 45; live GNOME session; Rust stable.
+- Android version and Quick Share/KDE Connect app version: not available (no paired device).
+- Wi-Fi adapter and driver: not collected; no network transfer was attempted.
+- Network topology: not applicable to this read-only D-Bus probe.
+- Test case and file size: enumerate session-bus service, ObjectManager path, and managed objects; no file.
+- Result: **blocked for transfer evidence**. Well-known name `ca.andyholmes.Valent` and ObjectManager path `/ca/andyholmes/Valent` were discovered at runtime; 0 managed objects were present, so no device state or action signature could be observed.
+- Logs and error summary: probe wrote a redacted report to a temporary file; it contained only the service name, object path, and a redacted bus-owner line. No device identifiers were present.
+- Follow-up: pair an Android device, complete `docs/VALENT_POC_CHECKLIST.md`, and keep issue #1 open until transfer evidence exists.
+
 Until these tests pass, keep both integrations experimental and do not advertise router-free operation.
 
 
