@@ -31,10 +31,14 @@ mod tests {
             let contract: &dyn SharingBackend = adapter.as_ref();
             let snapshot = contract.snapshot();
             assert!(!snapshot.display_name.is_empty());
-            // An experimental adapter must not advertise transfers it cannot perform.
+            // Only the runtime-verified send path may be advertised. Receiving,
+            // pairing, cancellation, and router-free transfer are still absent.
             let capabilities: BackendCapabilities = snapshot.capabilities;
-            assert!(!capabilities.send_files);
             assert!(!capabilities.receive_files);
+            assert!(!capabilities.cancel_outgoing);
+            assert!(!capabilities.cancel_incoming);
+            assert!(!capabilities.pairing);
+            assert!(!capabilities.router_free_transfer);
         }
     }
 }

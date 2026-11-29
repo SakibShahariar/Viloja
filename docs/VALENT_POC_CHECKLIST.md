@@ -55,7 +55,8 @@ values from Viloja's source or from a reference project are the installed ones.
 - Action signatures: 30 actions observed; send-relevant ones are `share.uri` (`s`), `share.uris` (`as`), and `share.cancel` (`s`). Valent's source documents that `file://` URIs are converted to file uploads.
 - Outbound file: `share.uris` activated via `Gio.DBusActionGroup` with a typed `as` variant; the user confirmed the harmless test file arrived on the phone. This used the exact signature observed at runtime and the same action Valent's UI invokes.
 - Not tested: inbound file reception and whether its state is observable over D-Bus; unpaired/disconnected/rejected-transfer/missing-file/restart cases; Viloja's own recovery behavior.
-- Conclusion: discovery, pairing, device-state decoding, and one outbound transfer are evidenced. Issue #1 stays open until the inbound and failure-path boxes are checked.
+- Viloja implementation: the adapter now activates the same verified action with a typed `as` variant, and the UI reports only "request submitted". The in-app Send button was not click-tested during this session; the equivalent Gio action activation was verified directly on the live bus.
+- Conclusion: discovery, pairing, device-state decoding, and one outbound transfer are evidenced. Issue #1 stays open until the inbound, in-app UI, and failure-path boxes are checked.
 
 ## Evidence standard
 

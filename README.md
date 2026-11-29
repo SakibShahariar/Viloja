@@ -4,18 +4,18 @@
 
 Viloja aims to bring nearby-device file sharing and useful phone-to-desktop integration into one focused GNOME application. Its design goal is a polished GTK4/libadwaita experience with independent backends, so each supported sharing system can evolve without coupling the whole app to one protocol.
 
-> **Status: frontend prototype.** The GTK4/libadwaita application shell and a basic Valent session-D-Bus device-query path are implemented. Live discovery has not yet been verified against an installed Valent service in a GNOME session. Pairing remains managed by Valent; inbound reception and actual file transfers are not implemented yet. The UI must not be mistaken for a working sharing application.
+> **Status: early prototype with one verified outbound path.** The GTK4/libadwaita shell, Valent session-D-Bus discovery, and an outbound file-send action are implemented. Discovery, pairing state, action signatures, and one file send were verified with a paired Android device; see [the POC checklist](docs/VALENT_POC_CHECKLIST.md). Pairing remains managed by Valent. Inbound reception, progress/completion reporting, cancellation, history, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
 
 ## Current prototype
 
 - GNOME-native application window with Nearby, Send files, Transfers, History, and Settings pages.
-- Native multi-file chooser for preparing a selection.
-- Explicit empty states rather than fake discovered devices or simulated successful transfers.
+- Native multi-file chooser and a Send action that submits files to the active backend.
+- Explicit status text; requests are reported as submitted, never as completed without evidence.
 - Backend-specific capabilities and status are intended to be represented honestly in the UI.
 
 ## Current backend limitations
 
-The current Valent integration is experimental: it queries the session D-Bus for device objects, but discovery has not been verified against an installed Valent build in a live GNOME session. Pairing remains managed by Valent rather than Viloja. Outbound and inbound file transfers are not implemented. Router-free, hotspot, Wi-Fi Direct, and Bluetooth transfer support has not been verified and is not advertised.
+The current Valent integration is experimental. Discovery and pairing state were verified against Valent 1.0.0.alpha.49 with one paired Android device. Outbound files are submitted through the runtime-verified `share.uris` action, but this D-Bus interface exposes no progress or completion events, so Viloja reports the request as submitted only. Pairing remains managed by Valent. Inbound reception, cancellation, history, router-free, hotspot, Wi-Fi Direct, and Bluetooth transfers are not implemented or not verified and are not advertised.
 
 The application repeats these limitations on its main pages so users see them before attempting unavailable actions. These statements describe the current Valent prototype only; they are not claims about future backends.
 
@@ -42,7 +42,7 @@ Then, from the repository root:
 cargo run
 ```
 
-The first Cargo build will download Rust dependencies. The application currently only provides the UI shell and file-selection preview; it does not send or receive files.
+The first Cargo build will download Rust dependencies. The application can submit files to a paired device through an active backend; it does not yet receive files or report transfer completion.
 
 ## Install for the current user
 

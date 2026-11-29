@@ -7,12 +7,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gio::prelude::*;
+
 use crate::backend::{
     BackendCapabilities, BackendError, BackendErrorKind, BackendEvent, BackendFuture, BackendId,
     BackendSnapshot, BackendState, Device, DeviceId, DeviceType, IncomingDecision, PairingState,
     SendRequest, SharingBackend, TransferId,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
 pub(crate) const VALENT_BUS_NAME: &str = "ca.andyholmes.Valent";
@@ -31,7 +34,7 @@ pub(crate) fn backend_snapshot(state: BackendState) -> BackendSnapshot {
         state,
         capabilities: BackendCapabilities {
             discovery: true,
-            send_files: false,
+            send_files: true,
             receive_files: false,
             cancel_outgoing: false,
             cancel_incoming: false,
@@ -72,6 +75,9 @@ pub struct ValentDeviceInfo {
     pub name: String,
     pub icon_name: String,
     pub state: u32,
+    /// Object path exported by the ObjectManager; needed to address the device's
+    /// action group. Never displayed to users or copied into diagnostics.
+    pub object_path: String,
 }
 
 pub fn parse_valent_devices(reply: &glib::Variant) -> Vec<ValentDeviceInfo> {
@@ -146,6 +152,7 @@ pub fn parse_valent_devices(reply: &glib::Variant) -> Vec<ValentDeviceInfo> {
                 name,
                 icon_name,
                 state,
+                object_path: object_path.clone(),
             });
         }
     }
@@ -278,6 +285,7 @@ mod backend_contract_tests {
             name: "Example phone".into(),
             icon_name: "phone-symbolic".into(),
             state,
+            object_path: "/ca/andyholmes/Valent/Device/test".into(),
         }
     }
 
@@ -331,7 +339,7 @@ mod backend_contract_tests {
         assert_eq!(snapshot.display_name, "Valent");
         assert_eq!(snapshot.state, BackendState::Stopped);
         assert!(snapshot.capabilities.discovery);
-        assert!(!snapshot.capabilities.send_files);
+        assert!(snapshot.capabilities.send_files);
         assert!(!snapshot.capabilities.receive_files);
         assert!(!snapshot.capabilities.cancel_outgoing);
         assert!(!snapshot.capabilities.cancel_incoming);
@@ -344,25 +352,30 @@ fn publish_device_list(
     devices: Vec<ValentDeviceInfo>,
     events: &Sender<BackendEvent>,
     known_devices: &Rc<RefCell<HashSet<DeviceId>>>,
+    device_paths: &Rc<RefCell<HashMap<DeviceId, String>>>,
 ) {
     let current_ids = devices
         .iter()
         .map(|device| DeviceId(device.id.clone()))
         .collect::<HashSet<_>>();
     let mut known = known_devices.borrow_mut();
+    let mut paths = device_paths.borrow_mut();
 
     let removed = known.difference(&current_ids).cloned().collect::<Vec<_>>();
     for id in removed {
         known.remove(&id);
+        paths.remove(&id);
         let _ = events.send(BackendEvent::DeviceLost(id));
     }
 
     for device in devices {
-        let device = to_backend_device(&device);
-        let event = if known.insert(device.id.clone()) {
-            BackendEvent::DeviceDiscovered(device)
+        let id = DeviceId(device.id.clone());
+        paths.insert(id.clone(), device.object_path.clone());
+        let backend_device = to_backend_device(&device);
+        let event = if known.insert(id) {
+            BackendEvent::DeviceDiscovered(backend_device)
         } else {
-            BackendEvent::DeviceUpdated(device)
+            BackendEvent::DeviceUpdated(backend_device)
         };
         let _ = events.send(event);
     }
@@ -372,16 +385,18 @@ fn subscribe_backend_device_changes(
     connection: &gio::DBusConnection,
     events: Sender<BackendEvent>,
     known_devices: Rc<RefCell<HashSet<DeviceId>>>,
+    device_paths: Rc<RefCell<HashMap<DeviceId, String>>>,
     subscriptions: &DeviceSignalSubscriptions,
 ) {
     let refresh_connection = connection.clone();
     let refresh: Rc<dyn Fn()> = Rc::new(move || {
         let events = events.clone();
         let known_devices = known_devices.clone();
+        let device_paths = device_paths.clone();
         let cancellable = gio::Cancellable::new();
         query_devices(&refresh_connection, &cancellable, move |result| {
             if let Ok(devices) = result {
-                publish_device_list(devices, &events, &known_devices);
+                publish_device_list(devices, &events, &known_devices, &device_paths);
             }
         });
     });
@@ -399,6 +414,10 @@ pub(crate) struct ValentBackend {
     watcher: Option<NameWatcher>,
     events: Option<Sender<BackendEvent>>,
     known_devices: Rc<RefCell<HashSet<DeviceId>>>,
+    /// Maps stable device IDs to their exported D-Bus object paths so sends can
+    /// address the correct action group.
+    device_paths: Rc<RefCell<HashMap<DeviceId, String>>>,
+    next_transfer_id: u64,
 }
 
 pub(crate) fn create_backend() -> Box<dyn SharingBackend> {
@@ -414,6 +433,8 @@ impl ValentBackend {
             watcher: None,
             events: None,
             known_devices: Rc::new(RefCell::new(HashSet::new())),
+            device_paths: Rc::new(RefCell::new(HashMap::new())),
+            next_transfer_id: 1,
         }
     }
 
@@ -497,6 +518,7 @@ impl SharingBackend for ValentBackend {
             }
             self.connection = None;
             self.known_devices.borrow_mut().clear();
+            self.device_paths.borrow_mut().clear();
             self.events = Some(events.clone());
             self.publish_state(BackendState::Starting);
 
@@ -520,6 +542,7 @@ impl SharingBackend for ValentBackend {
                 &connection,
                 events.clone(),
                 self.known_devices.clone(),
+                self.device_paths.clone(),
                 &self.subscriptions,
             );
 
@@ -530,6 +553,8 @@ impl SharingBackend for ValentBackend {
             let connection_appeared = connection.clone();
             let known_appeared = self.known_devices.clone();
             let known_vanished = self.known_devices.clone();
+            let paths_appeared = self.device_paths.clone();
+            let paths_vanished = self.device_paths.clone();
             let subscriptions_appeared = self.subscriptions.clone();
             let subscriptions_vanished = self.subscriptions.clone();
 
@@ -541,21 +566,25 @@ impl SharingBackend for ValentBackend {
                         &connection_appeared,
                         events_appeared.clone(),
                         known_appeared.clone(),
+                        paths_appeared.clone(),
                         &subscriptions_appeared,
                     );
                     let events = events_appeared.clone();
                     let known = known_appeared.clone();
+                    let paths = paths_appeared.clone();
                     let cancellable = gio::Cancellable::new();
                     query_devices(&connection_appeared, &cancellable, move |result| {
                         if let Ok(devices) = result {
-                            publish_device_list(devices, &events, &known);
+                            publish_device_list(devices, &events, &known, &paths);
                         }
                     });
                 },
                 move || {
                     clear_device_signal_subscriptions(&subscriptions_vanished);
                     let removed = known_vanished.borrow_mut().drain().collect::<Vec<_>>();
+                    let mut paths = paths_vanished.borrow_mut();
                     for id in removed {
+                        paths.remove(&id);
                         let _ = events_vanished.send(BackendEvent::DeviceLost(id));
                     }
                     let state = BackendState::Unavailable {
@@ -568,7 +597,7 @@ impl SharingBackend for ValentBackend {
 
             match query_devices_future(&connection).await {
                 Ok(devices) => {
-                    publish_device_list(devices, &events, &self.known_devices);
+                    publish_device_list(devices, &events, &self.known_devices, &self.device_paths);
                     self.publish_state(BackendState::Running);
                     Ok(())
                 }
@@ -590,17 +619,84 @@ impl SharingBackend for ValentBackend {
             }
             self.connection = None;
             self.known_devices.borrow_mut().clear();
+            self.device_paths.borrow_mut().clear();
             self.publish_state(BackendState::Stopped);
             self.events = None;
             Ok(())
         })
     }
 
+    /// Activate the runtime-verified `share.uris` action on the target device.
+    ///
+    /// The action signature (`as`, an array of URIs) was observed from a paired
+    /// device with Valent 1.0.0.alpha.49, and `file://` URIs are converted to
+    /// uploads by Valent. Only a request identifier is returned: Valent does not
+    /// expose transfer progress or completion through this D-Bus interface, so
+    /// no success or completion event is fabricated here.
     fn send_files(
         &mut self,
-        _request: SendRequest,
+        request: SendRequest,
     ) -> BackendFuture<'_, Result<TransferId, BackendError>> {
-        Box::pin(async move { Err(self.unsupported_error()) })
+        Box::pin(async move {
+            let backend_id = self.id();
+            if request.files.is_empty() {
+                return Err(BackendError::new(
+                    backend_id,
+                    BackendErrorKind::InvalidRequest,
+                    "empty file selection",
+                    false,
+                ));
+            }
+
+            let mut uris = Vec::with_capacity(request.files.len());
+            for path in &request.files {
+                let metadata = std::fs::metadata(path).map_err(|error| {
+                    BackendError::new(
+                        backend_id.clone(),
+                        BackendErrorKind::PermissionDenied,
+                        error.to_string(),
+                        false,
+                    )
+                })?;
+                if !metadata.is_file() {
+                    return Err(BackendError::new(
+                        backend_id.clone(),
+                        BackendErrorKind::InvalidRequest,
+                        "selection contains a non-file entry",
+                        false,
+                    ));
+                }
+                uris.push(gio::File::for_path(path).uri().to_string());
+            }
+
+            let object_path = {
+                let paths = self.device_paths.borrow();
+                paths.get(&request.device_id).cloned().ok_or_else(|| {
+                    BackendError::new(
+                        backend_id.clone(),
+                        BackendErrorKind::DeviceUnavailable,
+                        "no exported action group for device",
+                        true,
+                    )
+                })?
+            };
+            let connection = self.connection.clone().ok_or_else(|| {
+                BackendError::new(
+                    backend_id.clone(),
+                    BackendErrorKind::ServiceUnavailable,
+                    "the session bus connection is not available",
+                    true,
+                )
+            })?;
+
+            let group = gio::DBusActionGroup::get(&connection, Some(VALENT_BUS_NAME), &object_path);
+            let parameter = glib::Variant::from(uris);
+            group.activate_action("share.uris", Some(&parameter));
+
+            let transfer_id = TransferId(format!("valent-send-{}", self.next_transfer_id));
+            self.next_transfer_id += 1;
+            Ok(transfer_id)
+        })
     }
 
     fn decide_incoming<'a>(
@@ -622,36 +718,66 @@ impl SharingBackend for ValentBackend {
 #[cfg(test)]
 mod valent_backend_tests {
     use super::*;
+    use std::future::Future;
     use std::sync::mpsc;
+    use std::sync::Arc;
+    use std::task::{Context, Poll, Wake, Waker};
+
+    struct NoopWaker;
+
+    impl Wake for NoopWaker {
+        fn wake(self: Arc<Self>) {}
+    }
+
+    fn run_ready<F: Future>(future: F) -> F::Output {
+        let waker = Waker::from(Arc::new(NoopWaker));
+        let mut context = Context::from_waker(&waker);
+        let mut future = Box::pin(future);
+        match future.as_mut().poll(&mut context) {
+            Poll::Ready(output) => output,
+            Poll::Pending => panic!("test future should be immediately ready"),
+        }
+    }
 
     #[test]
     fn discovery_events_report_added_updated_and_removed_devices() {
         let (events, receiver) = mpsc::channel();
         let known = Rc::new(RefCell::new(HashSet::new()));
+        let paths = Rc::new(RefCell::new(HashMap::new()));
         let device = ValentDeviceInfo {
             id: "device-1".into(),
             name: "Example phone".into(),
             icon_name: String::new(),
             state: 1,
+            object_path: "/ca/andyholmes/Valent/Device/device-1".into(),
         };
 
-        publish_device_list(vec![device.clone()], &events, &known);
+        publish_device_list(vec![device.clone()], &events, &known, &paths);
         assert!(matches!(
             receiver.try_recv(),
             Ok(BackendEvent::DeviceDiscovered(device)) if device.name == "Example phone"
         ));
 
-        publish_device_list(vec![device], &events, &known);
+        publish_device_list(vec![device], &events, &known, &paths);
         assert!(matches!(
             receiver.try_recv(),
             Ok(BackendEvent::DeviceUpdated(device)) if device.name == "Example phone"
         ));
 
-        publish_device_list(Vec::new(), &events, &known);
+        assert_eq!(
+            paths
+                .borrow()
+                .get(&DeviceId("device-1".into()))
+                .map(String::as_str),
+            Some("/ca/andyholmes/Valent/Device/device-1")
+        );
+
+        publish_device_list(Vec::new(), &events, &known, &paths);
         assert!(matches!(
             receiver.try_recv(),
             Ok(BackendEvent::DeviceLost(DeviceId(id))) if id == "device-1"
         ));
+        assert!(paths.borrow().is_empty());
     }
 
     #[test]
@@ -662,7 +788,7 @@ mod valent_backend_tests {
         assert_eq!(contract.id(), BackendId(BACKEND_ID.into()));
         assert_eq!(contract.snapshot().state, BackendState::Stopped);
         assert!(contract.snapshot().capabilities.discovery);
-        assert!(!contract.snapshot().capabilities.send_files);
+        assert!(contract.snapshot().capabilities.send_files);
     }
 
     #[test]
@@ -676,6 +802,46 @@ mod valent_backend_tests {
             .to_string()
             .contains("not implemented by the Valent adapter"));
         assert!(error.user_message().contains("not supported"));
+    }
+
+    #[test]
+    fn send_files_rejects_empty_unknown_and_missing_files() {
+        let mut backend = ValentBackend::new();
+        let unknown = DeviceId("unknown-device".into());
+
+        let error = run_ready(backend.send_files(SendRequest {
+            device_id: unknown.clone(),
+            files: Vec::new(),
+        }))
+        .expect_err("an empty selection must be rejected");
+        assert_eq!(error.kind, BackendErrorKind::InvalidRequest);
+
+        let temp_path = std::env::temp_dir().join(format!(
+            "viloja-send-validation-{}-{}.txt",
+            std::process::id(),
+            backend.next_transfer_id
+        ));
+        std::fs::write(&temp_path, "test").expect("temporary test file should be writable");
+
+        let error = run_ready(backend.send_files(SendRequest {
+            device_id: unknown.clone(),
+            files: vec![temp_path.clone()],
+        }))
+        .expect_err("an unknown device must be rejected");
+        assert_eq!(error.kind, BackendErrorKind::DeviceUnavailable);
+
+        backend
+            .device_paths
+            .borrow_mut()
+            .insert(unknown.clone(), "/ca/andyholmes/Valent/Device/test".into());
+        let error = run_ready(backend.send_files(SendRequest {
+            device_id: unknown,
+            files: vec![temp_path.with_file_name("viloja-file-that-does-not-exist.txt")],
+        }))
+        .expect_err("a missing file must be rejected");
+        assert_eq!(error.kind, BackendErrorKind::PermissionDenied);
+
+        let _ = std::fs::remove_file(&temp_path);
     }
 
     #[test]
@@ -740,10 +906,15 @@ mod parser_tests {
         assert_eq!(devices[0].id, "alpha-id");
         assert_eq!(devices[0].name, "Alpha phone");
         assert_eq!(devices[0].state, 1);
+        assert_eq!(
+            devices[0].object_path,
+            "/ca/andyholmes/Valent/devices/alpha"
+        );
         assert_eq!(devices[1].id, "zeta-id");
         assert_eq!(devices[1].name, "Zeta phone");
         assert_eq!(devices[1].icon_name, "phone-symbolic");
         assert_eq!(devices[1].state, 2);
+        assert_eq!(devices[1].object_path, "/ca/andyholmes/Valent/devices/zeta");
     }
 
     #[test]

@@ -6,6 +6,7 @@ use adw::prelude::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
@@ -155,7 +156,7 @@ fn make_card(title: &str, body: &str) -> adw::PreferencesGroup {
         .build()
 }
 
-const VALENT_LIMITATIONS: &str = "Device discovery: experimental session-D-Bus query; not verified against an installed Valent/GNOME session. Pairing: handled in Valent, not managed by Viloja. Sending and receiving files: not implemented. Router-free, hotspot, Wi-Fi Direct, and Bluetooth transfers: not verified; no support is claimed.";
+const VALENT_LIMITATIONS: &str = "Device discovery and pairing: experimental session-D-Bus integration, verified with one paired Android device. Sending files: experimental via Valent's verified share.uris action; progress and completion are not exposed by this interface, so confirm delivery on the receiving device. Receiving files, cancellation, transfer history, and router-free/hotspot/Wi-Fi Direct/Bluetooth transfers: not implemented or not verified; no support is claimed.";
 
 fn backend_limitations_card() -> adw::PreferencesGroup {
     make_card("Current backend: Valent (experimental)", VALENT_LIMITATIONS)
@@ -282,10 +283,22 @@ fn build_ui(app: &adw::Application) {
         .build();
     let device_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let selected_device: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
+    let send_button = make_action_row("Send selected files");
+    send_button.add_css_class("suggested-action");
+    send_button.set_sensitive(false);
     let selection_status = adw::ActionRow::builder()
         .title("Selected destination")
         .subtitle("No device selected.")
         .build();
+    let send_state_device = selected_device.clone();
+    let send_state_files = selected_files.clone();
+    let send_state_button = send_button.clone();
+    selection_status.connect_subtitle_notify(move |_| {
+        send_state_button.set_sensitive(
+            send_state_device.borrow().is_some() && !send_state_files.borrow().is_empty(),
+        );
+    });
     let selection_group = adw::PreferencesGroup::builder().title("Selection").build();
     selection_group.add(&selection_status);
     nearby.add(&device_list);
@@ -475,14 +488,12 @@ fn build_ui(app: &adw::Application) {
     // Send files
     let send = make_page(
         "Send files",
-        "Choose files to prepare a transfer. Viloja cannot send them yet.",
+        "Choose a paired device and files, then submit them to the active backend.",
     );
     send.add(&backend_limitations_card());
     let choose_group = adw::PreferencesGroup::builder()
         .title("Select files")
-        .description(
-            "You can select multiple files and review the selection here. Nothing is sent by this prototype.",
-        )
+        .description("Select one or more files, then use Send selected files.")
         .build();
     let choose_button = make_action_row("Choose files…");
     choose_button.add_css_class("suggested-action");
@@ -495,10 +506,18 @@ fn build_ui(app: &adw::Application) {
     let send_selection_group = adw::PreferencesGroup::builder().title("Selection").build();
     send_selection_group.add(&send_selection_status);
     send.add(&send_selection_group);
+    let send_result_status = adw::ActionRow::builder()
+        .title("Last request")
+        .subtitle("No transfer requested.")
+        .build();
     let transfer_status = adw::PreferencesGroup::builder()
         .title("Transfer status")
-        .description("Transfer will remain disabled until a real device action is connected.")
+        .description(
+            "Requests are submitted to the backend; progress and completion must be confirmed on the receiving device.",
+        )
         .build();
+    transfer_status.add(&send_button);
+    transfer_status.add(&send_result_status);
     send.add(&transfer_status);
     stack.add_titled(&send, Some("send"), "Send files");
 
@@ -614,9 +633,11 @@ fn build_ui(app: &adw::Application) {
 
     let chooser_window = window.clone();
     let status_label = send_selection_status.clone();
+    let files_for_chooser = selected_files.clone();
+    let result_for_chooser = send_result_status.clone();
     choose_button.connect_activated(move |_| {
         let chooser = gtk::FileChooserNative::new(
-            Some("Choose files to prepare"),
+            Some("Choose files to send"),
             Some(&chooser_window),
             gtk::FileChooserAction::Open,
             Some("Select"),
@@ -625,20 +646,81 @@ fn build_ui(app: &adw::Application) {
         chooser.set_select_multiple(true);
 
         let status = status_label.clone();
+        let files = files_for_chooser.clone();
+        let result = result_for_chooser.clone();
         chooser.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
-                let count = dialog.files().n_items();
-                if count == 1 {
-                    status.set_subtitle("1 file selected. Ready for a backend integration.");
+                let model = dialog.files();
+                let selected: Vec<PathBuf> = (0..model.n_items())
+                    .filter_map(|index| model.item(index))
+                    .filter_map(|item| item.downcast::<gio::File>().ok())
+                    .filter_map(|file| file.path())
+                    .collect();
+                let count = selected.len();
+                *files.borrow_mut() = selected;
+                result.set_subtitle("No transfer requested.");
+                if count == 0 {
+                    status.set_subtitle("No usable local files were selected.");
+                } else if count == 1 {
+                    status.set_subtitle("1 file selected. Choose a device and send.");
                 } else {
                     status.set_subtitle(&format!(
-                        "{count} files selected. Ready for a backend integration."
+                        "{count} files selected. Choose a device and send."
                     ));
                 }
             }
             dialog.destroy();
         });
         chooser.show();
+    });
+
+    let backend_for_send = backend.clone();
+    let device_for_send = selected_device.clone();
+    let files_for_send = selected_files.clone();
+    let button_for_send = send_button.clone();
+    let result_for_send = send_result_status.clone();
+    send_button.connect_activated(move |_| {
+        let Some(device_id) = device_for_send.borrow().clone() else {
+            result_for_send.set_subtitle("Select a destination device first.");
+            return;
+        };
+        let files = files_for_send.borrow().clone();
+        if files.is_empty() {
+            result_for_send.set_subtitle("Select at least one file first.");
+            return;
+        }
+
+        button_for_send.set_sensitive(false);
+        result_for_send.set_subtitle("Submitting the request…");
+        let backend = backend_for_send.clone();
+        let button = button_for_send.clone();
+        let result = result_for_send.clone();
+        let device_check = device_for_send.clone();
+        let files_check = files_for_send.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let Some(mut adapter) = backend.borrow_mut().take() else {
+                result.set_subtitle("No sharing backend is available.");
+                button.set_sensitive(false);
+                return;
+            };
+            let outcome = adapter
+                .send_files(backend::SendRequest {
+                    device_id: backend::DeviceId(device_id),
+                    files,
+                })
+                .await;
+            *backend.borrow_mut() = Some(adapter);
+
+            match outcome {
+                Ok(id) => result.set_subtitle(&format!(
+                    "Request {} submitted. Confirm delivery on the receiving device.",
+                    id.0
+                )),
+                Err(error) => result.set_subtitle(error.user_message()),
+            }
+            button
+                .set_sensitive(device_check.borrow().is_some() && !files_check.borrow().is_empty());
+        });
     });
 
     start_backend(backend.clone(), event_sender, refresh_button.clone());
