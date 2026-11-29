@@ -1,12 +1,12 @@
 # Dependency and license audit
 
-Last reviewed: 2026-10-30
+Last reviewed: 2026-11-29
 
 This document records the current dependency policy and known adoption gates. It is an engineering audit, not legal advice.
 
 ## Viloja's own license
 
-The root \`LICENSE\` file explicitly says that Viloja's license has not been finalized. Do not assume that the repository grants permission to reuse, modify, or redistribute its code. Do not package or distribute Viloja until its owner selects a license and replaces the placeholder with the complete license text. The Cargo package is marked \`publish = false\` because this is a desktop application rather than a crates.io library; this does not grant a license or authorize binary distribution.
+The root \`LICENSE\` file contains the complete GNU General Public License version 3 text. \`README.md\` and the \`license\` field in \`Cargo.toml\` both declare Viloja as \`GPL-3.0-or-later\`. Earlier revisions of this document described the license as an unresolved placeholder; that statement is outdated and must not be used to block packaging under the declared license. The \`publish = false\` setting means Viloja is not published as a crates.io library; it does not change the application's license or forbid distributing binaries.
 
 ## Direct Rust dependencies
 
@@ -19,7 +19,7 @@ The manifest currently declares these direct dependencies:
 | \`glib\` | \`glib\` | \`0.20\` | \`0.20.12\` | MIT | crates.io |
 | \`gtk\` | \`gtk4\` | \`0.9\` | \`0.9.7\` | MIT | crates.io |
 
-The resolved versions above are observations from the 2026-10-30 GitHub Actions build, not pinned requirements. The repository does not currently track a \`Cargo.lock\`; therefore the complete transitive graph can change as compatible crate releases are published. The CI audit runs against the dependency graph resolved for that run. Commit a reviewed lockfile before preparing a reproducible release.
+The resolved versions above were observed in the 2026-10-30 GitHub Actions build and in the locally reviewed \`Cargo.lock\` generated on 2026-11-29. The lockfile is now tracked, so the transitive graph is pinned for reproducible builds. Regenerate and review it when dependency requirements change; the CI audit runs against the committed graph.
 
 Package metadata and license references:
 - [libadwaita 0.7.2](https://docs.rs/crate/libadwaita/0.7.2)
@@ -58,10 +58,10 @@ The automated advisory check detects published RustSec advisories and dependency
 
 ## Re-running the audit
 
-The audit runs on every push to \`main\` and every pull request through the Rust CI workflow. For a local audit, first resolve the Cargo dependency graph, then run:
+The audit runs on every push to \`main\` and every pull request through the Rust CI workflow. For a local audit against the committed graph, run:
 
 \`\`\`sh
-cargo check
+cargo check --locked
 cargo deny check --all-features
 \`\`\`
 
@@ -70,6 +70,6 @@ When changing dependencies, inspect the complete cargo-deny output. Do not add a
 ## Remaining gates
 
 - Keep Viloja's own license notices and distribution materials consistent with `GPL-3.0-or-later`.
-- Commit a reviewed \`Cargo.lock\` before a reproducible release.
+- Keep the reviewed \`Cargo.lock\` in sync with \`Cargo.toml\` and re-run the audit when dependencies change.
 - Obtain upstream clarification of GnomeQS's README/LICENSE mismatch before any GnomeQS use.
 - Reassess the license and security implications before adopting Valent, rquickshare, Packet, or another backend.
