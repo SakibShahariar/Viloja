@@ -161,6 +161,15 @@ pub fn parse_valent_devices(reply: &glib::Variant) -> Vec<ValentDeviceInfo> {
     devices
 }
 
+/// Build the exact `org.gtk.Actions.Activate` parameters for `share.uris`:
+/// action name (`s`), a one-element array containing the `as` URI parameter
+/// (`av`), and empty platform data (`a{sv}`).
+fn share_uris_parameters(uris: Vec<String>) -> glib::Variant {
+    let uris_text = glib::Variant::from(uris).to_string();
+    let text = format!("@(sava{{sv}}) ('share.uris', [<@as {uris_text}>], @a{{sv}} {{}})");
+    glib::Variant::parse(None, &text).expect("share.uris parameters must parse")
+}
+
 /// Query Valent's ObjectManager and decode its current device objects.
 pub fn query_devices(
     connection: &gio::DBusConnection,
@@ -689,9 +698,30 @@ impl SharingBackend for ValentBackend {
                 )
             })?;
 
-            let group = gio::DBusActionGroup::get(&connection, Some(VALENT_BUS_NAME), &object_path);
-            let parameter = glib::Variant::from(uris);
-            group.activate_action("share.uris", Some(&parameter));
+            // Call the action group method directly instead of going through
+            // GDBusActionGroup, whose action list loads asynchronously and can
+            // silently drop an activation issued immediately after creation.
+            let parameters = share_uris_parameters(uris);
+            connection
+                .call_future(
+                    Some(VALENT_BUS_NAME),
+                    &object_path,
+                    "org.gtk.Actions",
+                    "Activate",
+                    Some(&parameters),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    3000,
+                )
+                .await
+                .map_err(|error| {
+                    BackendError::new(
+                        backend_id.clone(),
+                        BackendErrorKind::ServiceUnavailable,
+                        error.to_string(),
+                        true,
+                    )
+                })?;
 
             let transfer_id = TransferId(format!("valent-send-{}", self.next_transfer_id));
             self.next_transfer_id += 1;
@@ -802,6 +832,28 @@ mod valent_backend_tests {
             .to_string()
             .contains("not implemented by the Valent adapter"));
         assert!(error.user_message().contains("not supported"));
+    }
+
+    #[test]
+    fn share_uris_parameters_match_the_verified_action_signature() {
+        let parameters = share_uris_parameters(vec![
+            "file:///tmp/one.txt".into(),
+            "file:///tmp/two.txt".into(),
+        ]);
+        assert_eq!(parameters.type_().to_string(), "(sava{sv})");
+        assert_eq!(
+            parameters.child_value(0).get::<String>().as_deref(),
+            Some("share.uris")
+        );
+
+        let wrapped = parameters.child_value(1);
+        assert_eq!(wrapped.n_children(), 1);
+        let uris = wrapped
+            .child_value(0)
+            .get::<glib::Variant>()
+            .and_then(|value| value.get::<Vec<String>>())
+            .unwrap();
+        assert_eq!(uris, vec!["file:///tmp/one.txt", "file:///tmp/two.txt"]);
     }
 
     #[test]
