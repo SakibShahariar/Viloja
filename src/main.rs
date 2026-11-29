@@ -41,6 +41,16 @@ fn clear_selected_device(selected_device: &Rc<RefCell<Option<String>>>) -> bool 
     selected_device.borrow_mut().take().is_some()
 }
 
+/// The Send action requires both a destination and at least one selected file.
+/// Check this whenever either input changes; relying on only one change signal
+/// leaves the button disabled in the common "device first, files second" flow.
+fn send_is_ready(
+    selected_device: &Rc<RefCell<Option<String>>>,
+    selected_files: &Rc<RefCell<Vec<PathBuf>>>,
+) -> bool {
+    selected_device.borrow().is_some() && !selected_files.borrow().is_empty()
+}
+
 fn make_action_row(title: &str) -> adw::ActionRow {
     adw::ActionRow::builder()
         .title(title)
@@ -308,9 +318,7 @@ fn build_ui(app: &adw::Application) {
     let devices_for_destination = known_devices.clone();
     let destination_for_status = destination_status.clone();
     selection_status.connect_subtitle_notify(move |_| {
-        send_state_button.set_sensitive(
-            send_state_device.borrow().is_some() && !send_state_files.borrow().is_empty(),
-        );
+        send_state_button.set_sensitive(send_is_ready(&send_state_device, &send_state_files));
         let name = send_state_device
             .borrow()
             .as_ref()
@@ -666,6 +674,8 @@ fn build_ui(app: &adw::Application) {
     let chooser_window = window.clone();
     let status_label = send_selection_status.clone();
     let files_for_chooser = selected_files.clone();
+    let device_for_chooser = selected_device.clone();
+    let button_for_chooser = send_button.clone();
     let result_for_chooser = send_result_status.clone();
     choose_button.connect_activated(move |_| {
         let chooser = gtk::FileChooserNative::new(
@@ -679,6 +689,8 @@ fn build_ui(app: &adw::Application) {
 
         let status = status_label.clone();
         let files = files_for_chooser.clone();
+        let device = device_for_chooser.clone();
+        let button = button_for_chooser.clone();
         let result = result_for_chooser.clone();
         chooser.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
@@ -690,6 +702,7 @@ fn build_ui(app: &adw::Application) {
                     .collect();
                 let count = selected.len();
                 *files.borrow_mut() = selected;
+                button.set_sensitive(send_is_ready(&device, &files));
                 result.set_subtitle("No transfer requested.");
                 if count == 0 {
                     status.set_subtitle("No usable local files were selected.");
@@ -750,8 +763,7 @@ fn build_ui(app: &adw::Application) {
                 )),
                 Err(error) => result.set_subtitle(error.user_message()),
             }
-            button
-                .set_sensitive(device_check.borrow().is_some() && !files_check.borrow().is_empty());
+            button.set_sensitive(send_is_ready(&device_check, &files_check));
         });
     });
 
@@ -818,6 +830,21 @@ mod tests {
         assert!(clear_selected_device(&selected));
         assert_eq!(selected.borrow().as_deref(), None);
         assert!(!clear_selected_device(&selected));
+    }
+
+    #[test]
+    fn send_requires_both_a_device_and_files_in_either_order() {
+        let device = Rc::new(RefCell::new(None));
+        let files = Rc::new(RefCell::new(Vec::new()));
+
+        assert!(!send_is_ready(&device, &files));
+        *device.borrow_mut() = Some("device-1".into());
+        assert!(!send_is_ready(&device, &files));
+        files.borrow_mut().push(PathBuf::from("/tmp/example.txt"));
+        assert!(send_is_ready(&device, &files));
+
+        *device.borrow_mut() = None;
+        assert!(!send_is_ready(&device, &files));
     }
 
     #[test]
