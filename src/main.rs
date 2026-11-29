@@ -308,18 +308,13 @@ fn build_ui(app: &adw::Application) {
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
     stack.set_hexpand(true);
-    let switcher = adw::ViewSwitcher::builder().stack(&stack).build();
+    // Labels-only mode avoids AdwViewSwitcher's placeholder image for pages
+    // without icon names, so the header shows just the page names.
+    let switcher = adw::InlineViewSwitcher::builder()
+        .stack(&stack)
+        .display_mode(adw::InlineViewSwitcherDisplayMode::Labels)
+        .build();
     header.set_title_widget(Some(&switcher));
-
-    // AdwViewSwitcher reserves an icon slot even when pages have no icon name,
-    // which leaves empty squares above the labels. Keep the text tabs only.
-    let switcher_style = gtk::CssProvider::new();
-    switcher_style.load_from_data("adw-view-switcher image { display: none; }");
-    gtk::style_context_add_provider_for_display(
-        &gtk::prelude::WidgetExt::display(&window),
-        &switcher_style,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
 
     // Nearby
     let nearby = make_page(
