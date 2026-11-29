@@ -719,8 +719,23 @@ fn build_ui(app: &adw::Application) {
             if button.is_active() != should_be_active {
                 button.set_active(should_be_active);
             }
+            // The theme renders suggested-action with the primary color, which
+            // gives the selected tab the same emphasis as a primary button.
+            if should_be_active {
+                button.add_css_class("suggested-action");
+            } else {
+                button.remove_css_class("suggested-action");
+            }
         }
     });
+    let initial_tab = stack.visible_child_name().map(|name| name.to_string());
+    for (name, button) in &tab_buttons {
+        let active = initial_tab.as_deref() == Some(name.as_str());
+        button.set_active(active);
+        if active {
+            button.add_css_class("suggested-action");
+        }
+    }
     header.set_title_widget(Some(&tabs));
 
     let toolbar = adw::ToolbarView::new();
