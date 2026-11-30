@@ -114,6 +114,55 @@ fn backend_display_name(registry: &backend::BackendRegistry, id: &backend::Backe
         .unwrap_or_else(|| id.0.clone())
 }
 
+/// Rebuild the Send page's destination picker from the devices currently known
+/// to every backend. The selected index is restored by matching the stored
+/// backend/device pair, not by relying on row order.
+fn refresh_destination_choices(
+    devices: &HashMap<backend::DeviceId, backend::Device>,
+    registry: &backend::BackendRegistry,
+    combo: &adw::ComboRow,
+    choices: &Rc<RefCell<Vec<DeviceSelection>>>,
+    selected: &SelectedDevice,
+    updating: &Rc<RefCell<bool>>,
+) {
+    let mut entries: Vec<(String, DeviceSelection)> = devices
+        .values()
+        .map(|device| {
+            (
+                format!(
+                    "{} · {}",
+                    backend_display_name(registry, &device.backend),
+                    device.name
+                ),
+                DeviceSelection {
+                    backend: device.backend.clone(),
+                    device: device.id.clone(),
+                },
+            )
+        })
+        .collect();
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+
+    *updating.borrow_mut() = true;
+    let labels: Vec<&str> = entries.iter().map(|(label, _)| label.as_str()).collect();
+    combo.set_model(Some(&gtk::StringList::new(&labels)));
+    *choices.borrow_mut() = entries
+        .iter()
+        .map(|(_, selection)| selection.clone())
+        .collect();
+    let index = selected
+        .borrow()
+        .as_ref()
+        .and_then(|current| {
+            entries.iter().position(|(_, candidate)| {
+                candidate.device == current.device && candidate.backend == current.backend
+            })
+        })
+        .unwrap_or(0);
+    combo.set_selected(index as u32);
+    *updating.borrow_mut() = false;
+}
+
 fn render_device_list(
     device_list: &adw::PreferencesGroup,
     device_rows: &GroupRows,
@@ -382,9 +431,37 @@ fn build_ui(app: &adw::Application) {
         .build();
     let destination_status = adw::ActionRow::builder()
         .title("Destination")
-        .subtitle("No device selected — choose one in Nearby.")
+        .subtitle("No device selected.")
         .build();
-    let change_destination = make_action_row("Change destination…");
+    let destination_combo = adw::ComboRow::builder()
+        .title("Choose device")
+        .subtitle("Devices appear here as they are discovered.")
+        .build();
+    let destination_choices: Rc<RefCell<Vec<DeviceSelection>>> = Rc::new(RefCell::new(Vec::new()));
+    let destination_updating: Rc<RefCell<bool>> = Rc::new(RefCell::new(false));
+    let combo_for_selection = destination_combo.clone();
+    let choices_for_combo = destination_choices.clone();
+    let updating_for_combo = destination_updating.clone();
+    let selected_for_combo = selected_device.clone();
+    let status_for_combo = selection_status.clone();
+    let devices_for_combo = known_devices.clone();
+    destination_combo.connect_selected_notify(move |combo| {
+        if *updating_for_combo.borrow() {
+            return;
+        }
+        let index = combo.selected() as usize;
+        let Some(choice) = choices_for_combo.borrow().get(index).cloned() else {
+            return;
+        };
+        let name = devices_for_combo
+            .borrow()
+            .get(&choice.device)
+            .map(|device| device.name.clone())
+            .unwrap_or_else(|| "device".to_string());
+        *selected_for_combo.borrow_mut() = Some(choice);
+        status_for_combo.set_subtitle(&format!("Selected destination: {name}"));
+    });
+    let change_destination = make_action_row("Find more devices…");
     let stack_for_destination = stack.clone();
     let nearby_for_destination = nearby.clone();
     change_destination.connect_activated(move |_| {
@@ -462,6 +539,9 @@ fn build_ui(app: &adw::Application) {
     let selection_for_events = selection_status.clone();
     let status_for_events = discovery_status.clone();
     let registry_for_events = backend_registry.clone();
+    let combo_for_events = destination_combo.clone();
+    let choices_for_events = destination_choices.clone();
+    let updating_for_events = destination_updating.clone();
     let nearby_cards_for_events = nearby_backend_cards.clone();
     let nearby_rows_for_events = nearby_backend_rows.clone();
     let settings_cards_for_events = settings_backend_cards.clone();
@@ -533,6 +613,14 @@ fn build_ui(app: &adw::Application) {
                         &selection_for_events,
                         &registry_for_events.borrow(),
                     );
+                    refresh_destination_choices(
+                        &devices,
+                        &registry_for_events.borrow(),
+                        &combo_for_events,
+                        &choices_for_events,
+                        &selected_for_events,
+                        &updating_for_events,
+                    );
                     status_for_events.set_subtitle(&format!(
                         "Found {count} device{}.",
                         if count == 1 { "" } else { "s" }
@@ -557,16 +645,33 @@ fn build_ui(app: &adw::Application) {
                         &selection_for_events,
                         &registry_for_events.borrow(),
                     );
+                    refresh_destination_choices(
+                        &devices,
+                        &registry_for_events.borrow(),
+                        &combo_for_events,
+                        &choices_for_events,
+                        &selected_for_events,
+                        &updating_for_events,
+                    );
                 }
                 backend::BackendEvent::DeviceLost(device_id) => {
                     devices_for_events.borrow_mut().remove(&device_id);
+                    let devices = devices_for_events.borrow();
                     render_device_list(
                         &list_for_events,
                         &rows_for_events,
-                        &devices_for_events.borrow(),
+                        &devices,
                         &selected_for_events,
                         &selection_for_events,
                         &registry_for_events.borrow(),
+                    );
+                    refresh_destination_choices(
+                        &devices,
+                        &registry_for_events.borrow(),
+                        &combo_for_events,
+                        &choices_for_events,
+                        &selected_for_events,
+                        &updating_for_events,
                     );
                 }
                 backend::BackendEvent::BackendSnapshotChanged(snapshot) => {
@@ -581,6 +686,14 @@ fn build_ui(app: &adw::Application) {
                         &settings_rows_for_events,
                         &registry_for_events.borrow(),
                     );
+                    refresh_destination_choices(
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &combo_for_events,
+                        &choices_for_events,
+                        &selected_for_events,
+                        &updating_for_events,
+                    );
                 }
                 backend::BackendEvent::IncomingTransfer(_)
                 | backend::BackendEvent::TransferUpdated(_) => {}
@@ -588,6 +701,18 @@ fn build_ui(app: &adw::Application) {
         }
         glib::ControlFlow::Continue
     });
+
+    {
+        let devices = known_devices.borrow();
+        refresh_destination_choices(
+            &devices,
+            &backend_registry.borrow(),
+            &destination_combo,
+            &destination_choices,
+            &selected_device,
+            &destination_updating,
+        );
+    }
 
     let backends_for_close = backends.clone();
     window.connect_close_request(move |_| {
@@ -613,8 +738,9 @@ fn build_ui(app: &adw::Application) {
     );
     let destination_group = adw::PreferencesGroup::builder()
         .title("Destination")
-        .description("Pick a paired device on the Nearby tab, then change it here if needed.")
+        .description("Pick a device here, or use Nearby to refresh discovery.")
         .build();
+    destination_group.add(&destination_combo);
     destination_group.add(&destination_status);
     destination_group.add(&change_destination);
     send.add(&destination_group);
