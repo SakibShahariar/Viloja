@@ -14,7 +14,7 @@ jobs:
       - name: Install GTK development libraries
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential pkg-config libgtk-4-dev libadwaita-1-dev protobuf-compiler
+          sudo apt-get install --yes build-essential pkg-config libgtk-4-dev libadwaita-1-dev protobuf-compiler libdbus-1-dev
       - name: Check Rust project
         run: cargo check --locked
       - name: Validate desktop and AppStream metadata
