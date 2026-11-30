@@ -181,11 +181,11 @@ fn render_device_list(
     }
 
     for device in devices {
+        let backend_name = backend_display_name(registry, &device.backend);
         let row = adw::ActionRow::builder()
-            .title(&device.name)
+            .title(&format!("{} ({backend_name})", device.name))
             .subtitle(&format!(
-                "{} · {} · {}",
-                backend_display_name(registry, &device.backend),
+                "{} · {}",
                 device_type_label(device.device_type),
                 connection_label(&device)
             ))
