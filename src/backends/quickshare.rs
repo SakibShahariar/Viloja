@@ -61,7 +61,14 @@ fn to_device(endpoint: &EndpointInfo) -> Device {
         name: endpoint
             .name
             .clone()
-            .unwrap_or_else(|| "Nearby device".into()),
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| {
+                endpoint
+                    .ip
+                    .clone()
+                    .map(|ip| format!("Quick Share device ({ip})"))
+                    .unwrap_or_else(|| "Nearby device".into())
+            }),
         device_type,
         pairing_state: PairingState::Paired,
         paired: true,
@@ -440,6 +447,14 @@ mod tests {
         assert_eq!(device.name, "Test phone");
         assert_eq!(device.device_type, DeviceType::Phone);
         assert!(device.reachable);
+    }
+
+    #[test]
+    fn endpoint_without_name_uses_address_fallback() {
+        let mut endpoint = endpoint();
+        endpoint.name = None;
+        let device = to_device(&endpoint);
+        assert_eq!(device.name, "Quick Share device (192.0.2.1)");
     }
 
     #[test]
