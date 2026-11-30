@@ -5,6 +5,7 @@
 //! and never auto-accepts an inbound transfer unless an operator explicitly
 //! passes `--accept-id` for the observed transfer ID.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -59,8 +60,8 @@ fn parse_args() -> Result<Args> {
             "--help" => {
                 println!(
                     "Usage: rquickshare-poc [--download-dir DIR] [--accept-id ID | --control-file PATH] [--send-to ID --file PATH]\n\
-                     No flag auto-accepts anything. Write 'accept <id>' to the control file after\n\
-                     observing a transfer ID in the log."
+                     No flag auto-accepts anything. Write 'accept <id>', 'reject <id>', 'cancel <id>',\n\
+                     or 'quit' to the control file after observing the transfer ID in the log."
                 );
                 std::process::exit(0);
             }
@@ -113,11 +114,16 @@ async fn main() -> Result<()> {
     info!("service running; waiting for endpoints and transfer events");
 
     let mut sent = false;
-    let mut accepted: Vec<String> = Vec::new();
+    let mut acted: HashSet<String> = HashSet::new();
+    let mut states: HashMap<String, State> = HashMap::new();
     let mut pending_inbound: Option<String> = None;
-    let mut control_tick = tokio::time::interval(Duration::from_millis(500));
+    let mut stop_requested = false;
+    let mut control_tick = tokio::time::interval(Duration::from_millis(200));
 
     loop {
+        if stop_requested {
+            break;
+        }
         tokio::select! {
             endpoint = discovery_receiver.recv() => {
                 match endpoint {
@@ -156,6 +162,7 @@ async fn main() -> Result<()> {
                         let id = message.id.clone();
                         let state = message.state.clone().unwrap_or(State::Initial);
                         info!("transfer {id}: state={state:?}");
+                        states.insert(id.clone(), state.clone());
                         if state == State::WaitingForUserConsent {
                             let files = message
                                 .meta
@@ -164,16 +171,7 @@ async fn main() -> Result<()> {
                                 .unwrap_or_default();
                             info!("inbound request {id}: files={files:?}");
                             pending_inbound = Some(id.clone());
-                            if args.accept_id.as_deref() == Some(id.as_str()) && !accepted.contains(&id) {
-                                rqs.message_sender.send(decision_message(
-                                    id.clone(),
-                                    ChannelAction::AcceptTransfer,
-                                ))?;
-                                accepted.push(id);
-                                info!("accepted explicitly authorized transfer");
-                            } else {
-                                info!("not accepting {id}: no explicit --accept-id authorization");
-                            }
+                            info!("awaiting explicit authorization via control file or --accept-id");
                         }
                     }
                     Err(broadcast::error::RecvError::Lagged(n)) => info!("messages lagged by {n} events"),
@@ -187,17 +185,66 @@ async fn main() -> Result<()> {
                 let Ok(contents) = tokio::fs::read_to_string(control_path).await else {
                     continue;
                 };
-                if let (Some(pending), Some(authorized)) = (pending_inbound.as_deref(), contents.lines()
-                    .find_map(|line| line.trim().strip_prefix("accept ")))
-                {
-                    if authorized.trim() == pending && !accepted.iter().any(|id| id == pending) {
-                        rqs.message_sender.send(decision_message(
-                            pending.to_string(),
-                            ChannelAction::AcceptTransfer,
-                        ))?;
-                        accepted.push(pending.to_string());
-                        info!("accepted transfer {pending} after explicit control-file authorization");
+                let mut commands: Vec<(&str, String)> = Vec::new();
+                for line in contents.lines() {
+                    let line = line.trim();
+                    for verb in ["accept", "reject", "cancel"] {
+                        if let Some(id) = line.strip_prefix(verb) {
+                            commands.push((verb, id.trim().to_string()));
+                            break;
+                        }
                     }
+                    if line == "quit" {
+                        stop_requested = true;
+                    }
+                }
+
+                if args.accept_id.is_some() {
+                    if let (Some(pending), Some(accept_id)) =
+                        (pending_inbound.as_deref(), args.accept_id.as_deref())
+                    {
+                        if pending == accept_id {
+                            commands.push(("accept", pending.to_string()));
+                        }
+                    }
+                }
+
+                for (verb, id) in commands {
+                    let key = format!("{verb}:{id}");
+                    if acted.contains(&key) {
+                        continue;
+                    }
+                    let current_state = states.get(&id);
+                    let allowed = match verb {
+                        "accept" => {
+                            pending_inbound.as_deref() == Some(id.as_str())
+                                && current_state == Some(&State::WaitingForUserConsent)
+                        }
+                        "reject" => {
+                            pending_inbound.as_deref() == Some(id.as_str())
+                                && current_state == Some(&State::WaitingForUserConsent)
+                        }
+                        "cancel" => matches!(
+                            current_state,
+                            Some(State::WaitingForUserConsent)
+                                | Some(State::SendingFiles)
+                                | Some(State::ReceivingFiles)
+                        ),
+                        _ => false,
+                    };
+                    if !allowed {
+                        info!("ignoring {verb} for {id}: no matching transfer state");
+                        continue;
+                    }
+                    let action = match verb {
+                        "accept" => ChannelAction::AcceptTransfer,
+                        "reject" => ChannelAction::RejectTransfer,
+                        "cancel" => ChannelAction::CancelTransfer,
+                        _ => unreachable!(),
+                    };
+                    rqs.message_sender.send(decision_message(id.clone(), action))?;
+                    acted.insert(key);
+                    info!("executed {verb} for {id} after explicit authorization");
                 }
             }
             _ = tokio::signal::ctrl_c() => {

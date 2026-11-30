@@ -126,9 +126,10 @@ For each test, record:
 - Wi-Fi adapter and driver: not collected; transfers used the existing Wi-Fi LAN.
 - Network topology: both devices on the same `192.168.0.0/24` network. Addresses and endpoint IDs are redacted here.
 - Test case and file size: discover endpoint, send one small text file, receive one small text file with explicit approval; 37 bytes.
-- Result: **pass** for discovery, outbound transfer, inbound approval gate, and inbound write to a dedicated temporary directory. The library emitted `WaitingForUserConsent` → `ReceivingFiles` → `Finished` only after the operator wrote `accept <id>` to the harness control file. No transfer was auto-accepted.
+- Result: **pass** for discovery, outbound transfer, inbound approval gate, inbound write to a dedicated temporary directory, explicit rejection, and explicit cancellation at the protocol level. The library emitted `WaitingForUserConsent` → `ReceivingFiles` → `Finished` only after the operator wrote `accept <id>` to the harness control file; `reject <id>` produced `Rejected` with no file; `cancel <id>` during `ReceivingFiles` produced `Cancelled`. No transfer was auto-accepted.
+- **Blocker found:** after cancellation, a partially written file remained in the dedicated download directory and was still present after a clean `RQS::stop()` (`quit` control command). File name and contents are not recorded here. This fails the "no leftover partial file" gate in issue #2.
 - Environment note: the pinned revision declares `btleplug` unconditionally, so `default-features = false` still compiles Bluetooth dependencies. This differs from upstream `main` and must be recorded in any adoption review.
-- Result: **not tested** for reject, cancel, disconnect, service restart, abnormal-shutdown cleanup, default-feature Bluetooth comparison, and GPL-3.0/transitive dependency adoption review.
+- Result: **not tested** for disconnect, service restart, abnormal SIGKILL cleanup, default-feature Bluetooth comparison, and GPL-3.0/transitive dependency adoption review.
 - Follow-up: finish the remaining harness checks before adding `rqs_lib` to Viloja's package. Keep issue #2 open.
 
 ### Result log: Valent D-Bus POC (2026-11-29, partial)

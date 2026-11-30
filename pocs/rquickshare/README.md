@@ -44,15 +44,17 @@ Submit one harmless file to an observed endpoint:
   --send-to ENDPOINT_ID --file /path/to/harmless-test.txt
 ```
 
-Accept a specific inbound request that the harness has printed:
+Authorize an observed transfer through the control file:
 
 ```sh
-./target/debug/rquickshare-poc \
-  --download-dir /tmp/viloja-rquickshare-poc-downloads \
-  --accept-id TRANSFER_ID
+printf 'accept TRANSFER_ID\n' > /tmp/rqs-control.txt
+printf 'reject TRANSFER_ID\n' > /tmp/rqs-control.txt
+printf 'cancel TRANSFER_ID\n' > /tmp/rqs-control.txt
+./target/debug/rquickshare-poc --control-file /tmp/rqs-control.txt
 ```
 
-Ctrl-C calls `RQS::stop()` and waits for tasks to finish.
+Ctrl-C or `quit` in the control file calls `RQS::stop()` and waits for tasks to
+finish.
 
 ## Result so far (2026-11-30)
 
@@ -66,8 +68,13 @@ Ctrl-C calls `RQS::stop()` and waits for tasks to finish.
   an operator wrote `accept <id>` to the control file, then reported
   `ReceivingFiles` → `Finished` and wrote the file only to the dedicated
   temporary download directory.
-- Reject, cancel, disconnect, restart, and cleanup on abnormal shutdown are
-  **not tested yet**. Keep issue #2 open.
+- Reject: an explicitly authorized `reject <id>` moved the transfer to
+  `Rejected` and wrote no file.
+- Cancel: an explicitly authorized `cancel <id>` during `ReceivingFiles` moved
+  the transfer to `Cancelled`. **However, a partially written file remained in
+  the download directory after both cancellation and clean shutdown.** This is
+  an adoption blocker and is recorded in issue #2.
+- Disconnect and service restart are **not tested yet**. Keep issue #2 open.
 
 ## Evidence required before adoption
 
