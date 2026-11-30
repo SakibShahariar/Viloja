@@ -62,7 +62,17 @@ The upstream pinned graph initially resolved 228 packages. After the owner chose
 - `mdns-sd` v0.10.4: Apache-2.0 OR MIT, but still sourced from a maintainer Git fork, which the current `[sources]` policy denies.
 - Feature comparison: with the upstream default features enabled, the graph adds `bluer` v0.17.4 (BlueZ/D-Bus Bluetooth support). With `default-features = false`, `bluer` is absent but `btleplug` v0.11.8 is still compiled because the pinned revision declares it unconditionally. Both configurations build on this machine; no Bluetooth controller is available to test runtime behavior.
 
-The patched fork was smoke-tested on the live peer: mDNS advertised as `Dell` and resolved the paired phone endpoint again. The vendored fork is now also a Viloja dependency for the independent Quick Share adapter. The harness remains a separate crate. The two reviewed `deny.toml` exceptions described above are the only policy changes made.
+The patched fork was smoke-tested on the live peer: mDNS advertised as `Dell` and resolved the paired phone endpoint again. The vendored fork is now also a Viloja dependency for the independent Quick Share adapter. The harness remains a separate crate.
+
+The reviewed `deny.toml` changes are:
+
+- a version-scoped GPL-3.0-only license exception for `rqs_lib@0.11.5`;
+- `allow-git` for the pinned `mdns-sd` maintainer fork with `required-git-spec = "branch"`;
+- BSD-2-Clause and BSD-3-Clause added to the general allow list for transitive crates (`jni-utils`, `subtle`, and others);
+- `unmaintained = "workspace"` so transitive unmaintained crates (`chrono`, `gcc`) do not fail the check while direct dependencies still do;
+- a documented, reason-only ignore for `RUSTSEC-2026-0387` (`crypto-bigint` constant-time issues). An upgrade to the patched 0.7.6 requires a p256 0.14 API migration that breaks the pinned fork; the ignore must be revisited when the fork is updated. The CI action's cargo-deny version does not support advisory expiries, so no automatic expiry is configured.
+
+All other policy settings are unchanged. The Quick Share adapter is outbound-only; inbound approval is not in Viloja.
 
 ## Maintenance and security review limits
 

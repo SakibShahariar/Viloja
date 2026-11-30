@@ -234,7 +234,7 @@ fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> String {
     let pairing = if capabilities.pairing {
         "available"
     } else {
-        "unavailable in Viloja (managed externally by Valent)"
+        "unavailable in Viloja"
     };
     let sending = if capabilities.send_files {
         "available"
