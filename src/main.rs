@@ -105,12 +105,22 @@ fn connection_label(device: &backend::Device) -> &'static str {
     }
 }
 
+fn backend_display_name(registry: &backend::BackendRegistry, id: &backend::BackendId) -> String {
+    registry
+        .snapshots()
+        .into_iter()
+        .find(|snapshot| &snapshot.id == id)
+        .map(|snapshot| snapshot.display_name)
+        .unwrap_or_else(|| id.0.clone())
+}
+
 fn render_device_list(
     device_list: &adw::PreferencesGroup,
     device_rows: &GroupRows,
     known_devices: &HashMap<backend::DeviceId, backend::Device>,
     selected_device: &SelectedDevice,
     selection_status: &adw::ActionRow,
+    registry: &backend::BackendRegistry,
 ) {
     clear_group(device_list, device_rows);
     let mut devices = known_devices.values().cloned().collect::<Vec<_>>();
@@ -125,7 +135,8 @@ fn render_device_list(
         let row = adw::ActionRow::builder()
             .title(&device.name)
             .subtitle(&format!(
-                "{} · {}",
+                "{} · {} · {}",
+                backend_display_name(registry, &device.backend),
                 device_type_label(device.device_type),
                 connection_label(&device)
             ))
@@ -491,6 +502,7 @@ fn build_ui(app: &adw::Application) {
                             &devices_for_events.borrow(),
                             &selected_for_events,
                             &selection_for_events,
+                            &registry_for_events.borrow(),
                         );
                         status_for_events.set_subtitle(
                             "Valent is unavailable. Start Valent to restore discovery; Viloja will retry when it appears.",
@@ -519,6 +531,7 @@ fn build_ui(app: &adw::Application) {
                         &devices,
                         &selected_for_events,
                         &selection_for_events,
+                        &registry_for_events.borrow(),
                     );
                     status_for_events.set_subtitle(&format!(
                         "Found {count} device{}.",
@@ -542,6 +555,7 @@ fn build_ui(app: &adw::Application) {
                         &devices,
                         &selected_for_events,
                         &selection_for_events,
+                        &registry_for_events.borrow(),
                     );
                 }
                 backend::BackendEvent::DeviceLost(device_id) => {
@@ -552,6 +566,7 @@ fn build_ui(app: &adw::Application) {
                         &devices_for_events.borrow(),
                         &selected_for_events,
                         &selection_for_events,
+                        &registry_for_events.borrow(),
                     );
                 }
                 backend::BackendEvent::BackendSnapshotChanged(snapshot) => {
