@@ -763,6 +763,14 @@ fn build_ui(app: &adw::Application) {
         .title("Last request")
         .subtitle("No transfer requested.")
         .build();
+    // GTK's spinner is used because AdwSpinner needs libadwaita 1.6 while the
+    // CI image provides 1.5. It is only a functional progress indicator.
+    let send_spinner = gtk::Spinner::builder()
+        .width_request(16)
+        .height_request(16)
+        .visible(false)
+        .build();
+    send_result_status.add_prefix(&send_spinner);
     let transfer_status = adw::PreferencesGroup::builder()
         .title("Transfer status")
         .description(
@@ -967,6 +975,7 @@ fn build_ui(app: &adw::Application) {
     let files_for_send = selected_files.clone();
     let button_for_send = send_button.clone();
     let result_for_send = send_result_status.clone();
+    let spinner_for_send = send_spinner.clone();
     let selection_for_send = send_selection_status.clone();
     send_button.connect_activated(move |_| {
         let Some(selection) = device_for_send.borrow().clone() else {
@@ -990,16 +999,21 @@ fn build_ui(app: &adw::Application) {
         };
 
         button_for_send.set_sensitive(false);
+        spinner_for_send.set_visible(true);
+        spinner_for_send.start();
         result_for_send.set_subtitle("Submitting the request…");
         let backends = backends_for_send.clone();
         let button = button_for_send.clone();
         let result = result_for_send.clone();
+        let spinner = spinner_for_send.clone();
         let device_check = device_for_send.clone();
         let files_check = files_for_send.clone();
         let selection_status = selection_for_send.clone();
         glib::MainContext::default().spawn_local(async move {
             let adapter = backends.borrow_mut()[index].take();
             let Some(mut adapter) = adapter else {
+                spinner.set_visible(false);
+                spinner.stop();
                 result.set_subtitle("The backend for this device is not available.");
                 button.set_sensitive(send_is_ready(&device_check, &files_check));
                 return;
@@ -1023,8 +1037,12 @@ fn build_ui(app: &adw::Application) {
                         id.0
                     ));
                 }
-                Err(error) => result.set_subtitle(error.user_message()),
+                Err(error) => {
+                    result.set_subtitle(error.user_message());
+                }
             }
+            spinner.set_visible(false);
+            spinner.stop();
             button.set_sensitive(send_is_ready(&device_check, &files_check));
         });
     });
