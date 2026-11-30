@@ -86,7 +86,11 @@ finish.
 - Feature comparison: upstream default features add `bluer` (BlueZ); with `default-features = false` the `bluer` crate is absent but `btleplug` is still compiled because the pinned revision declares it unconditionally. Both build here; no Bluetooth controller was available for runtime testing.
 - The patched vendored fork was smoke-tested on the live peer: mDNS advertised
   as `Dell` and resolved the paired phone endpoint again.
-- Disconnect and service restart are **not tested yet**.
+- Disconnect/restart: toggling the phone's Quick Share visibility produced
+  `ServiceRemoved` and then a new `ServiceResolved` for the same endpoint, with
+  no crash. A subsequent `quit` call produced a clean `RQS::stop()`. Transfer-level
+  disconnect during an active transfer was not specifically tested, although an
+  earlier failed crypto handshake did emit a `Disconnected` state.
 
 ## Evidence required before adoption
 
