@@ -3,7 +3,8 @@
 This is a **disposable experiment**, not application code. It lives outside the
 Viloja package so it cannot change Viloja's dependency policy, CI, or shipped
 binary. It uses only rquickshare's public API from the pinned upstream revision
-`v0.11.5` (`2c5feed9`).
+`v0.11.5` (`2c5feed9`), vendored at `vendor/rqs_lib/` with three dependency-only
+changes to remove AGPL/MPL transitive crates (upstream GPLv3 LICENSE retained).
 
 ## Safety rules
 
@@ -81,8 +82,10 @@ finish.
   live cancel: the transfer reached `Cancelled`, the harness logged removal of
   the partial file, and the download directory was empty afterward. This is a
   mitigation, not an upstream fix; issue #451 remains open upstream.
-- Dependency review found a **blocking license conflict**: the pinned graph includes `sys_metrics` v0.2.7, which is AGPL-3.0 in both manifest and `LICENSE`. Viloja is GPL-3.0-or-later, so adoption requires an owner decision to relicense or replace that dependency. See `docs/DEPENDENCY_AUDIT.md`.
+- Dependency review originally found an **AGPL-3.0 conflict** via `sys_metrics` v0.2.7 and an MPL-2.0 crate via `directories`. After the owner chose to patch the dependency rather than relicense Viloja, the harness uses `vendor/rqs_lib/`, which replaces those crates with `hostname` and `home`. The patched graph has no AGPL or MPL packages. Remaining adoption gates are the Git-sourced `mdns-sd` fork and a reviewed GPL-3.0 exception; see `docs/DEPENDENCY_AUDIT.md`.
 - Feature comparison: upstream default features add `bluer` (BlueZ); with `default-features = false` the `bluer` crate is absent but `btleplug` is still compiled because the pinned revision declares it unconditionally. Both build here; no Bluetooth controller was available for runtime testing.
+- The patched vendored fork was smoke-tested on the live peer: mDNS advertised
+  as `Dell` and resolved the paired phone endpoint again.
 - Disconnect and service restart are **not tested yet**.
 
 ## Evidence required before adoption

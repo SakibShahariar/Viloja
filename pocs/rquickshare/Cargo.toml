@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-rqs_lib = { git = "https://github.com/Martichou/rquickshare", rev = "v0.11.5", default-features = false }
+rqs_lib = { path = "vendor/rqs_lib", default-features = false }
 tokio = { version = "1.43", features = ["macros", "rt-multi-thread", "sync", "time", "signal", "fs"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
