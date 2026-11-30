@@ -11,9 +11,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use rqs_lib::channel::ChannelDirection;
+use rqs_lib::channel::{ChannelDirection, TransferType};
 use rqs_lib::{
-    DeviceType as RemoteDeviceType, EndpointInfo, OutboundPayload, SendInfo, Visibility, RQS,
+    DeviceType as RemoteDeviceType, EndpointInfo, OutboundPayload, SendInfo, State as RemoteState,
+    Visibility, RQS,
 };
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{broadcast, oneshot};
@@ -21,7 +22,7 @@ use tokio::sync::{broadcast, oneshot};
 use crate::backend::{
     BackendCapabilities, BackendError, BackendErrorKind, BackendEvent, BackendFuture, BackendId,
     BackendSnapshot, BackendState, Device, DeviceId, DeviceType, IncomingDecision, PairingState,
-    SendRequest, SharingBackend, TransferId,
+    SendRequest, SharingBackend, TransferDirection, TransferId, TransferSnapshot, TransferState,
 };
 
 pub(crate) const BACKEND_ID: &str = "quickshare";
@@ -92,9 +93,24 @@ fn publish_state(
     )));
 }
 
+fn transfer_state(remote: &RemoteState) -> Option<TransferState> {
+    match remote {
+        RemoteState::WaitingForUserConsent => Some(TransferState::AwaitingApproval),
+        RemoteState::SendingFiles | RemoteState::ReceivingFiles => Some(TransferState::InProgress),
+        RemoteState::Finished => Some(TransferState::Completed),
+        RemoteState::Rejected => Some(TransferState::Rejected),
+        RemoteState::Cancelled => Some(TransferState::Cancelled),
+        RemoteState::Disconnected => Some(TransferState::Failed {
+            reason: "Peer disconnected".into(),
+        }),
+        _ => None,
+    }
+}
+
 fn runtime_loop(
     download_dir: PathBuf,
     endpoints: Arc<Mutex<HashMap<String, EndpointInfo>>>,
+    transfer_ids: Arc<Mutex<HashMap<String, String>>>,
     state: Arc<Mutex<BackendState>>,
     events: std::sync::mpsc::Sender<BackendEvent>,
     mut commands: UnboundedReceiver<Command>,
@@ -177,9 +193,44 @@ fn runtime_loop(
                 message = messages.recv() => {
                     match message {
                         Ok(message) if message.direction == ChannelDirection::LibToFront => {
+                            let local_id = transfer_ids
+                                .lock()
+                                .expect("transfer id lock poisoned")
+                                .get(&message.id)
+                                .cloned();
+                            if let (Some(local_id), Some(remote_state), Some(device)) = (
+                                local_id,
+                                message.state.as_ref(),
+                                endpoints
+                                    .lock()
+                                    .expect("endpoint lock poisoned")
+                                    .get(&message.id)
+                                    .cloned()
+                                    .map(|endpoint| to_device(&endpoint)),
+                            ) {
+                                if let Some(state) = transfer_state(remote_state) {
+                                    let meta = message.meta.as_ref();
+                                    let snapshot = TransferSnapshot {
+                                        id: TransferId(local_id),
+                                        backend: BackendId(BACKEND_ID.into()),
+                                        device,
+                                        direction: if message.rtype == Some(TransferType::Inbound) {
+                                            TransferDirection::Incoming
+                                        } else {
+                                            TransferDirection::Outgoing
+                                        },
+                                        state,
+                                        bytes_transferred: meta.map(|meta| meta.ack_bytes).unwrap_or(0),
+                                        total_bytes: meta
+                                            .map(|meta| meta.total_bytes)
+                                            .filter(|total| *total > 0),
+                                    };
+                                    let _ = events.send(BackendEvent::TransferUpdated(snapshot));
+                                }
+                            }
                             if matches!(
                                 message.state,
-                                Some(rqs_lib::State::Disconnected) | Some(rqs_lib::State::Rejected)
+                                Some(RemoteState::Disconnected) | Some(RemoteState::Rejected)
                             ) {
                                 let id = message.id.clone();
                                 let _ = events.send(BackendEvent::DeviceLost(DeviceId(id.clone())));
@@ -217,6 +268,7 @@ fn runtime_loop(
 pub(crate) struct QuickShareBackend {
     state: Arc<Mutex<BackendState>>,
     endpoints: Arc<Mutex<HashMap<String, EndpointInfo>>>,
+    transfer_ids: Arc<Mutex<HashMap<String, String>>>,
     commands: Option<UnboundedSender<Command>>,
     thread: Option<JoinHandle<()>>,
     next_transfer_id: u64,
@@ -227,6 +279,7 @@ impl QuickShareBackend {
         Self {
             state: Arc::new(Mutex::new(BackendState::Stopped)),
             endpoints: Arc::new(Mutex::new(HashMap::new())),
+            transfer_ids: Arc::new(Mutex::new(HashMap::new())),
             commands: None,
             thread: None,
             next_transfer_id: 1,
@@ -292,12 +345,20 @@ impl SharingBackend for QuickShareBackend {
         }
         let (command_tx, command_rx) = mpsc::unbounded_channel();
         let endpoints = Arc::clone(&self.endpoints);
+        let transfer_ids = Arc::clone(&self.transfer_ids);
         let state = Arc::clone(&self.state);
         let thread_events = events.clone();
         publish_state(&state, &events, BackendState::Starting);
         self.commands = Some(command_tx);
         self.thread = Some(std::thread::spawn(move || {
-            runtime_loop(download_dir, endpoints, state, thread_events, command_rx);
+            runtime_loop(
+                download_dir,
+                endpoints,
+                transfer_ids,
+                state,
+                thread_events,
+                command_rx,
+            );
         }));
 
         Box::pin(async { Ok(()) })
@@ -404,6 +465,10 @@ impl SharingBackend for QuickShareBackend {
 
             let transfer_id = TransferId(format!("quickshare-send-{}", self.next_transfer_id));
             self.next_transfer_id += 1;
+            self.transfer_ids
+                .lock()
+                .expect("transfer id lock poisoned")
+                .insert(endpoint.id.clone(), transfer_id.0.clone());
             Ok(transfer_id)
         })
     }

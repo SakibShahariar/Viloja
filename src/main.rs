@@ -95,6 +95,18 @@ fn device_type_label(device_type: backend::DeviceType) -> &'static str {
     }
 }
 
+fn transfer_state_label(state: &backend::TransferState) -> &'static str {
+    match state {
+        backend::TransferState::AwaitingApproval => "Awaiting approval",
+        backend::TransferState::Queued => "Queued",
+        backend::TransferState::InProgress => "Transferring",
+        backend::TransferState::Completed => "Completed",
+        backend::TransferState::Rejected => "Rejected",
+        backend::TransferState::Cancelled => "Cancelled",
+        backend::TransferState::Failed { .. } => "Failed",
+    }
+}
+
 fn connection_label(device: &backend::Device) -> &'static str {
     match device.pairing_state {
         backend::PairingState::IncomingRequest => "Incoming pairing request",
@@ -422,6 +434,17 @@ fn build_ui(app: &adw::Application) {
     let device_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let selected_device: SelectedDevice = Rc::new(RefCell::new(None));
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
+    let active_transfer: Rc<RefCell<Option<backend::TransferSnapshot>>> =
+        Rc::new(RefCell::new(None));
+    let progress_row = adw::ActionRow::builder()
+        .title("Transfer progress")
+        .subtitle("No active transfer.")
+        .build();
+    let progress_bar = gtk::ProgressBar::builder()
+        .fraction(0.0)
+        .valign(gtk::Align::Center)
+        .build();
+    progress_row.add_suffix(&progress_bar);
     let send_button = make_action_row("Send selected files");
     send_button.add_css_class("suggested-action");
     send_button.set_sensitive(false);
@@ -439,7 +462,6 @@ fn build_ui(app: &adw::Application) {
         .build();
     let destination_choices: Rc<RefCell<Vec<DeviceSelection>>> = Rc::new(RefCell::new(Vec::new()));
     let destination_updating: Rc<RefCell<bool>> = Rc::new(RefCell::new(false));
-    let combo_for_selection = destination_combo.clone();
     let choices_for_combo = destination_choices.clone();
     let updating_for_combo = destination_updating.clone();
     let selected_for_combo = selected_device.clone();
@@ -546,6 +568,9 @@ fn build_ui(app: &adw::Application) {
     let nearby_rows_for_events = nearby_backend_rows.clone();
     let settings_cards_for_events = settings_backend_cards.clone();
     let settings_rows_for_events = settings_backend_rows.clone();
+    let progress_for_events = progress_row.clone();
+    let bar_for_events = progress_bar.clone();
+    let transfers_for_events = active_transfer.clone();
     glib::timeout_add_local(Duration::from_millis(50), move || {
         loop {
             let event = match receiver.try_recv() {
@@ -695,8 +720,18 @@ fn build_ui(app: &adw::Application) {
                         &updating_for_events,
                     );
                 }
-                backend::BackendEvent::IncomingTransfer(_)
-                | backend::BackendEvent::TransferUpdated(_) => {}
+                backend::BackendEvent::IncomingTransfer(_) => {}
+                backend::BackendEvent::TransferUpdated(snapshot) => {
+                    let percent = snapshot.progress_percent();
+                    let state = transfer_state_label(&snapshot.state);
+                    progress_for_events.set_subtitle(&match percent {
+                        Some(percent) => format!("{state} · {percent}%"),
+                        None => state.to_string(),
+                    });
+                    bar_for_events
+                        .set_fraction(percent.map(|percent| percent as f64 / 100.0).unwrap_or(0.0));
+                    *transfers_for_events.borrow_mut() = Some(snapshot);
+                }
             }
         }
         glib::ControlFlow::Continue
@@ -779,6 +814,7 @@ fn build_ui(app: &adw::Application) {
         .build();
     transfer_status.add(&send_button);
     transfer_status.add(&send_result_status);
+    transfer_status.add(&progress_row);
     send.add(&transfer_status);
     stack.add_titled(&send, Some("send"), "Send files");
 
@@ -1123,6 +1159,22 @@ mod tests {
         assert!(clear_selected_device(&selected));
         assert!(selected.borrow().is_none());
         assert!(!clear_selected_device(&selected));
+    }
+
+    #[test]
+    fn transfer_state_labels_cover_all_states() {
+        assert_eq!(
+            transfer_state_label(&backend::TransferState::InProgress),
+            "Transferring"
+        );
+        assert_eq!(
+            transfer_state_label(&backend::TransferState::Completed),
+            "Completed"
+        );
+        assert_eq!(
+            transfer_state_label(&backend::TransferState::Failed { reason: "x".into() }),
+            "Failed"
+        );
     }
 
     #[test]
