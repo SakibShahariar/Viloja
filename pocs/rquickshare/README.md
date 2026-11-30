@@ -71,10 +71,15 @@ finish.
 - Reject: an explicitly authorized `reject <id>` moved the transfer to
   `Rejected` and wrote no file.
 - Cancel: an explicitly authorized `cancel <id>` during `ReceivingFiles` moved
-  the transfer to `Cancelled`. **However, a partially written file remained in
-  the download directory after both cancellation and clean shutdown.** This is
-  an adoption blocker and is recorded in issue #2.
-- Disconnect and service restart are **not tested yet**. Keep issue #2 open.
+  the transfer to `Cancelled`. **A partially written file remained in the
+  download directory after both cancellation and clean shutdown.** Reported
+  upstream as [Martichou/rquickshare#451](https://github.com/Martichou/rquickshare/issues/451).
+- Harness-level mitigation: the harness now records destination and file names
+  from `WaitingForUserConsent` metadata and removes partial files after
+  `Cancelled`, `Rejected`, or an unfinished clean shutdown. It only acts inside
+  the dedicated download directory on single-component file names. This is a
+  mitigation, not an upstream fix; issue #2 stays open.
+- Disconnect and service restart are **not tested yet**.
 
 ## Evidence required before adoption
 

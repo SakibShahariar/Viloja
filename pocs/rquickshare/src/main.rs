@@ -92,6 +92,38 @@ fn describe_endpoint(endpoint: &EndpointInfo) -> String {
     )
 }
 
+/// Harness-level mitigation for upstream issue #451: remove partial files that
+/// remain after a non-successful transfer. Only files inside the dedicated
+/// download directory with a single safe path component are considered.
+fn cleanup_partial(
+    root: &std::path::Path,
+    destination: Option<&str>,
+    files: &[String],
+) -> Result<()> {
+    let Some(destination) = destination else {
+        return Ok(());
+    };
+    let destination = std::path::Path::new(destination);
+    if !destination.starts_with(root) {
+        info!("refusing cleanup outside the dedicated download directory");
+        return Ok(());
+    }
+    for name in files {
+        let single_component = std::path::Path::new(name).components().count() == 1
+            && std::path::Path::new(name).file_name().is_some();
+        if !single_component {
+            info!("refusing cleanup for an unsafe file name");
+            continue;
+        }
+        let path = destination.join(name);
+        if path.is_file() {
+            std::fs::remove_file(&path)?;
+            info!("removed partial file after unsuccessful transfer");
+        }
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     if std::env::var("RUST_LOG").is_err() {
@@ -105,6 +137,7 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|| std::env::temp_dir().join("viloja-rquickshare-poc-downloads"));
     std::fs::create_dir_all(&download_dir)?;
     info!("inbound files will be written to {}", download_dir.display());
+    let cleanup_root = download_dir.clone();
 
     let mut rqs = RQS::new(Visibility::Visible, None, Some(download_dir));
     let mut messages = rqs.message_sender.subscribe();
@@ -116,6 +149,8 @@ async fn main() -> Result<()> {
     let mut sent = false;
     let mut acted: HashSet<String> = HashSet::new();
     let mut states: HashMap<String, State> = HashMap::new();
+    let mut terminal: HashSet<String> = HashSet::new();
+    let mut transfer_meta: HashMap<String, (Option<String>, Vec<String>)> = HashMap::new();
     let mut pending_inbound: Option<String> = None;
     let mut stop_requested = false;
     let mut control_tick = tokio::time::interval(Duration::from_millis(200));
@@ -169,9 +204,23 @@ async fn main() -> Result<()> {
                                 .as_ref()
                                 .and_then(|meta| meta.files.clone())
                                 .unwrap_or_default();
+                            let destination = message
+                                .meta
+                                .as_ref()
+                                .and_then(|meta| meta.destination.clone());
+                            transfer_meta.insert(id.clone(), (destination, files.clone()));
                             info!("inbound request {id}: files={files:?}");
                             pending_inbound = Some(id.clone());
                             info!("awaiting explicit authorization via control file or --accept-id");
+                        }
+                        if matches!(state, State::Cancelled | State::Rejected) {
+                            if let Some((destination, files)) = transfer_meta.get(&id) {
+                                cleanup_partial(&cleanup_root, destination.as_deref(), files)?;
+                            }
+                            terminal.insert(id.clone());
+                        }
+                        if state == State::Finished {
+                            terminal.insert(id.clone());
                         }
                     }
                     Err(broadcast::error::RecvError::Lagged(n)) => info!("messages lagged by {n} events"),
@@ -251,6 +300,12 @@ async fn main() -> Result<()> {
                 info!("Ctrl-C received; stopping service");
                 break;
             }
+        }
+    }
+
+    for (id, (destination, files)) in &transfer_meta {
+        if !terminal.contains(id) {
+            cleanup_partial(&cleanup_root, destination.as_deref(), files)?;
         }
     }
 
