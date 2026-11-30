@@ -4,7 +4,7 @@
 
 Viloja aims to bring nearby-device file sharing and useful phone-to-desktop integration into one focused GNOME application. Its design goal is a polished GTK4/libadwaita experience with independent backends, so each supported sharing system can evolve without coupling the whole app to one protocol.
 
-> **Status: early prototype with two independent outbound adapters.** The GTK4/libadwaita shell, Valent session-D-Bus discovery/send, and a Quick Share adapter built on a patched local `rqs_lib` fork are implemented. Both send paths were verified with a paired Android device; see [the POC checklist](docs/VALENT_POC_CHECKLIST.md) and [POC plan](docs/POC_PLAN.md). Only one adapter is started per session; the other is shown in capability cards as stopped. Inbound reception in Viloja, progress/completion reporting, cancellation, history, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
+> **Status: early prototype with two independent outbound adapters.** The GTK4/libadwaita shell, Valent session-D-Bus discovery/send, and a Quick Share adapter built on a patched local `rqs_lib` fork are implemented. Both adapters start per session and sends are routed to the backend that discovered the selected device. Both send paths were verified with a paired Android device; see [the POC checklist](docs/VALENT_POC_CHECKLIST.md) and [POC plan](docs/POC_PLAN.md). Inbound reception in Viloja, progress/completion reporting, cancellation, history, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
 
 ## Current prototype
 

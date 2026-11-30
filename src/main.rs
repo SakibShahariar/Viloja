@@ -11,22 +11,28 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
-/// Shared slot for the active backend adapter.
+/// A device selection is scoped to the backend that discovered it, so a send
+/// request can be routed to the correct adapter.
+#[derive(Clone)]
+struct DeviceSelection {
+    backend: backend::BackendId,
+    device: backend::DeviceId,
+}
+
+/// Slots for every registered adapter.
 ///
-/// Lifecycle operations take the adapter out of this slot before awaiting, so a
+/// Lifecycle operations take an adapter out of its slot before awaiting, so a
 /// `RefCell` borrow is never held across an `.await` point and a refresh cannot
 /// panic while a previous discovery is still pending.
-type BackendSlot = Rc<RefCell<Option<Box<dyn backend::SharingBackend>>>>;
+type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
+type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
 
-fn prune_selected_device(
-    selected_device: &Rc<RefCell<Option<String>>>,
-    devices: &[backend::Device],
-) -> Option<String> {
-    let mut selected = selected_device.borrow_mut();
-    let selected_name = selected.as_ref().and_then(|id| {
+fn prune_selected_device(selected: &SelectedDevice, devices: &[backend::Device]) -> Option<String> {
+    let mut selected = selected.borrow_mut();
+    let selected_name = selected.as_ref().and_then(|selection| {
         devices
             .iter()
-            .find(|device| &device.id.0 == id)
+            .find(|device| device.id == selection.device)
             .map(|device| device.name.clone())
     });
 
@@ -37,18 +43,15 @@ fn prune_selected_device(
     selected_name
 }
 
-fn clear_selected_device(selected_device: &Rc<RefCell<Option<String>>>) -> bool {
-    selected_device.borrow_mut().take().is_some()
+fn clear_selected_device(selected: &SelectedDevice) -> bool {
+    selected.borrow_mut().take().is_some()
 }
 
 /// The Send action requires both a destination and at least one selected file.
 /// Check this whenever either input changes; relying on only one change signal
 /// leaves the button disabled in the common "device first, files second" flow.
-fn send_is_ready(
-    selected_device: &Rc<RefCell<Option<String>>>,
-    selected_files: &Rc<RefCell<Vec<PathBuf>>>,
-) -> bool {
-    selected_device.borrow().is_some() && !selected_files.borrow().is_empty()
+fn send_is_ready(selected: &SelectedDevice, files: &Rc<RefCell<Vec<PathBuf>>>) -> bool {
+    selected.borrow().is_some() && !files.borrow().is_empty()
 }
 
 fn make_action_row(title: &str) -> adw::ActionRow {
@@ -106,7 +109,7 @@ fn render_device_list(
     device_list: &adw::PreferencesGroup,
     device_rows: &GroupRows,
     known_devices: &HashMap<backend::DeviceId, backend::Device>,
-    selected_device: &Rc<RefCell<Option<String>>>,
+    selected_device: &SelectedDevice,
     selection_status: &adw::ActionRow,
 ) {
     clear_group(device_list, device_rows);
@@ -131,18 +134,21 @@ fn render_device_list(
 
         let selected = selected_device.clone();
         let selection_status = selection_status.clone();
-        let device_id = device.id.0.clone();
+        let selection = DeviceSelection {
+            backend: device.backend.clone(),
+            device: device.id.clone(),
+        };
         let device_name = device.name.clone();
         row.connect_activated(move |_| {
-            *selected.borrow_mut() = Some(device_id.clone());
+            *selected.borrow_mut() = Some(selection.clone());
             selection_status.set_subtitle(&format!("Selected destination: {device_name}"));
         });
         add_row(device_list, device_rows, &row);
     }
 }
 
-fn start_backend(
-    backend: BackendSlot,
+fn start_backends(
+    backends: BackendSlots,
     events: std::sync::mpsc::Sender<backend::BackendEvent>,
     refresh_button: adw::ActionRow,
 ) {
@@ -150,21 +156,40 @@ fn start_backend(
         DiagnosticLevel::Info,
         DiagnosticEvent::BackendRefreshStarted,
     );
-    glib::MainContext::default().spawn_local(async move {
-        let Some(mut adapter) = backend.borrow_mut().take() else {
-            refresh_button.set_sensitive(true);
-            return;
-        };
-        let result = adapter.start(events).await;
-        *backend.borrow_mut() = Some(adapter);
+    let count = backends.borrow().len();
+    if count == 0 {
         refresh_button.set_sensitive(true);
-        if result.is_err() {
-            diagnostics::record(
-                DiagnosticLevel::Error,
-                DiagnosticEvent::BackendDiscoveryFailed,
-            );
-        }
-    });
+        return;
+    }
+
+    let pending = Rc::new(RefCell::new(count));
+    for index in 0..count {
+        let Some(mut adapter) = backends.borrow_mut()[index].take() else {
+            *pending.borrow_mut() -= 1;
+            if *pending.borrow() == 0 {
+                refresh_button.set_sensitive(true);
+            }
+            continue;
+        };
+        let backends = backends.clone();
+        let events = events.clone();
+        let button = refresh_button.clone();
+        let pending = pending.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let result = adapter.start(events).await;
+            backends.borrow_mut()[index] = Some(adapter);
+            *pending.borrow_mut() -= 1;
+            if *pending.borrow() == 0 {
+                button.set_sensitive(true);
+            }
+            if result.is_err() {
+                diagnostics::record(
+                    DiagnosticLevel::Error,
+                    DiagnosticEvent::BackendDiscoveryFailed,
+                );
+            }
+        });
+    }
 }
 
 fn make_page(title: &str, description: &str) -> adw::PreferencesPage {
@@ -297,9 +322,9 @@ fn build_ui(app: &adw::Application) {
         initial_registry.register(adapter.snapshot());
     }
     let backend_registry = Rc::new(RefCell::new(initial_registry));
-    // Only one adapter can be active in the current UI; the remaining adapters,
-    // if any, are still represented in the registry's capability cards.
-    let backend: BackendSlot = Rc::new(RefCell::new(available_backends.into_iter().next()));
+    let backends: BackendSlots = Rc::new(RefCell::new(
+        available_backends.into_iter().map(Some).collect(),
+    ));
     let (event_sender, event_receiver) = mpsc::channel::<backend::BackendEvent>();
     let known_devices: Rc<RefCell<HashMap<backend::DeviceId, backend::Device>>> =
         Rc::new(RefCell::new(HashMap::new()));
@@ -320,7 +345,7 @@ fn build_ui(app: &adw::Application) {
         .title("Status")
         .subtitle("Starting device discovery…")
         .build();
-    if backend.borrow().is_none() {
+    if backends.borrow().is_empty() {
         discovery_status.set_subtitle("No sharing backends are available.");
     }
     let refresh_button = make_action_row("Refresh devices");
@@ -335,7 +360,7 @@ fn build_ui(app: &adw::Application) {
         .description("Devices reported by the active backend appear here.")
         .build();
     let device_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
-    let selected_device: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let selected_device: SelectedDevice = Rc::new(RefCell::new(None));
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let send_button = make_action_row("Send selected files");
     send_button.add_css_class("suggested-action");
@@ -365,11 +390,11 @@ fn build_ui(app: &adw::Application) {
         let name = send_state_device
             .borrow()
             .as_ref()
-            .and_then(|id| {
+            .and_then(|selection| {
                 devices_for_destination
                     .borrow()
                     .iter()
-                    .find(|(device_id, _)| &device_id.0 == id)
+                    .find(|(device_id, _)| **device_id == selection.device)
                     .map(|(_, device)| device.name.clone())
             })
             .unwrap_or_else(|| "No device selected".to_string());
@@ -395,7 +420,7 @@ fn build_ui(app: &adw::Application) {
         .build();
     let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
 
-    let backend_for_refresh = backend.clone();
+    let backends_for_refresh = backends.clone();
     let events_for_refresh = event_sender.clone();
     let button_for_refresh = refresh_button.clone();
     let devices_for_refresh = known_devices.clone();
@@ -411,8 +436,8 @@ fn build_ui(app: &adw::Application) {
         selection_for_refresh.set_subtitle("No device selected.");
         status_for_refresh.set_subtitle("Refreshing devices…");
         button_for_refresh.set_sensitive(false);
-        start_backend(
-            backend_for_refresh.clone(),
+        start_backends(
+            backends_for_refresh.clone(),
             events_for_refresh.clone(),
             button_for_refresh.clone(),
         );
@@ -549,9 +574,14 @@ fn build_ui(app: &adw::Application) {
         glib::ControlFlow::Continue
     });
 
-    let backend_for_close = backend.clone();
+    let backends_for_close = backends.clone();
     window.connect_close_request(move |_| {
-        if let Some(mut adapter) = backend_for_close.borrow_mut().take() {
+        let adapters: Vec<_> = backends_for_close
+            .borrow_mut()
+            .iter_mut()
+            .filter_map(|slot| slot.take())
+            .collect();
+        for mut adapter in adapters {
             glib::MainContext::default().spawn_local(async move {
                 let _ = adapter.stop().await;
             });
@@ -791,14 +821,14 @@ fn build_ui(app: &adw::Application) {
         chooser.show();
     });
 
-    let backend_for_send = backend.clone();
+    let backends_for_send = backends.clone();
     let device_for_send = selected_device.clone();
     let files_for_send = selected_files.clone();
     let button_for_send = send_button.clone();
     let result_for_send = send_result_status.clone();
     let selection_for_send = send_selection_status.clone();
     send_button.connect_activated(move |_| {
-        let Some(device_id) = device_for_send.borrow().clone() else {
+        let Some(selection) = device_for_send.borrow().clone() else {
             result_for_send.set_subtitle("Select a destination device first.");
             return;
         };
@@ -808,34 +838,45 @@ fn build_ui(app: &adw::Application) {
             return;
         }
 
+        let backend_id = selection.backend.clone();
+        let index = backends_for_send.borrow().iter().position(|slot| {
+            slot.as_ref()
+                .is_some_and(|adapter| adapter.id() == backend_id)
+        });
+        let Some(index) = index else {
+            result_for_send.set_subtitle("The backend for this device is not available.");
+            return;
+        };
+
         button_for_send.set_sensitive(false);
         result_for_send.set_subtitle("Submitting the request…");
-        let backend = backend_for_send.clone();
+        let backends = backends_for_send.clone();
         let button = button_for_send.clone();
         let result = result_for_send.clone();
         let device_check = device_for_send.clone();
         let files_check = files_for_send.clone();
-        let selection = selection_for_send.clone();
+        let selection_status = selection_for_send.clone();
         glib::MainContext::default().spawn_local(async move {
-            let Some(mut adapter) = backend.borrow_mut().take() else {
-                result.set_subtitle("No sharing backend is available.");
-                button.set_sensitive(false);
+            let adapter = backends.borrow_mut()[index].take();
+            let Some(mut adapter) = adapter else {
+                result.set_subtitle("The backend for this device is not available.");
+                button.set_sensitive(send_is_ready(&device_check, &files_check));
                 return;
             };
             let outcome = adapter
                 .send_files(backend::SendRequest {
-                    device_id: backend::DeviceId(device_id),
+                    device_id: selection.device.clone(),
                     files,
                 })
                 .await;
-            *backend.borrow_mut() = Some(adapter);
+            backends.borrow_mut()[index] = Some(adapter);
 
             match outcome {
                 Ok(id) => {
                     // One click means one request. Keep the selection only when
                     // submission fails so the user can retry without rechoosing.
                     files_check.borrow_mut().clear();
-                    selection.set_subtitle("No files selected.");
+                    selection_status.set_subtitle("No files selected.");
                     result.set_subtitle(&format!(
                         "Request {} submitted. Confirm delivery on the receiving device.",
                         id.0
@@ -847,7 +888,7 @@ fn build_ui(app: &adw::Application) {
         });
     });
 
-    start_backend(backend.clone(), event_sender, refresh_button.clone());
+    start_backends(backends.clone(), event_sender, refresh_button.clone());
     window.present();
 }
 
@@ -876,15 +917,25 @@ mod tests {
         }
     }
 
+    fn selection() -> DeviceSelection {
+        DeviceSelection {
+            backend: backend::BackendId("valent".into()),
+            device: backend::DeviceId("device-Phone".into()),
+        }
+    }
+
     #[test]
     fn selected_device_name_tracks_refreshes_and_selection_is_pruned_when_missing() {
-        let selected = Rc::new(RefCell::new(Some("device-Phone".to_string())));
+        let selected = Rc::new(RefCell::new(Some(selection())));
 
         assert_eq!(
             prune_selected_device(&selected, &[backend_device("Phone")]).as_deref(),
             Some("Phone")
         );
-        assert_eq!(selected.borrow().as_deref(), Some("device-Phone"));
+        assert_eq!(
+            selected.borrow().as_ref().map(|s| s.device.0.as_str()),
+            Some("device-Phone")
+        );
 
         let renamed = backend::Device {
             id: backend::DeviceId("device-Phone".into()),
@@ -895,20 +946,23 @@ mod tests {
             prune_selected_device(&selected, &[renamed]).as_deref(),
             Some("Renamed phone")
         );
-        assert_eq!(selected.borrow().as_deref(), Some("device-Phone"));
+        assert_eq!(
+            selected.borrow().as_ref().map(|s| s.device.0.as_str()),
+            Some("device-Phone")
+        );
 
         assert_eq!(
             prune_selected_device(&selected, &[backend_device("Laptop")]),
             None
         );
-        assert_eq!(selected.borrow().as_deref(), None);
+        assert!(selected.borrow().is_none());
     }
 
     #[test]
     fn selected_device_is_cleared_when_discovery_becomes_unavailable() {
-        let selected = Rc::new(RefCell::new(Some("device-Phone".to_string())));
+        let selected = Rc::new(RefCell::new(Some(selection())));
         assert!(clear_selected_device(&selected));
-        assert_eq!(selected.borrow().as_deref(), None);
+        assert!(selected.borrow().is_none());
         assert!(!clear_selected_device(&selected));
     }
 
@@ -933,7 +987,10 @@ mod tests {
         let files = Rc::new(RefCell::new(Vec::new()));
 
         assert!(!send_is_ready(&device, &files));
-        *device.borrow_mut() = Some("device-1".into());
+        *device.borrow_mut() = Some(DeviceSelection {
+            backend: backend::BackendId("valent".into()),
+            device: backend::DeviceId("device-1".into()),
+        });
         assert!(!send_is_ready(&device, &files));
         files.borrow_mut().push(PathBuf::from("/tmp/example.txt"));
         assert!(send_is_ready(&device, &files));
