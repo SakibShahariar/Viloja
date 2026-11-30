@@ -117,6 +117,20 @@ For each test, record:
 - Logs and error summary (redact names, IP/MAC addresses, tokens, and personal file paths):
 - Follow-up issue:
 
+### Result log: rquickshare harness POC (2026-11-30, partial)
+
+- Date and Viloja commit: 2026-11-30, harness committed separately under `pocs/rquickshare/` (not part of the Viloja package).
+- Backend and exact version/commit: `rqs_lib` v0.11.5 from upstream `Martichou/rquickshare` revision `v0.11.5` (`2c5feed9`); pinned in the harness lockfile.
+- Fedora version, kernel, Rust/toolchain: Fedora 45, GNOME session, Rust 1.99.1; `protobuf-compiler` installed for prost codegen.
+- Android version and Quick Share/KDE Connect app version: Android phone (model withheld here); Quick Share enabled with nearby visibility. Exact app version not recorded.
+- Wi-Fi adapter and driver: not collected; transfers used the existing Wi-Fi LAN.
+- Network topology: both devices on the same `192.168.0.0/24` network. Addresses and endpoint IDs are redacted here.
+- Test case and file size: discover endpoint, send one small text file, receive one small text file with explicit approval; 37 bytes.
+- Result: **pass** for discovery, outbound transfer, inbound approval gate, and inbound write to a dedicated temporary directory. The library emitted `WaitingForUserConsent` → `ReceivingFiles` → `Finished` only after the operator wrote `accept <id>` to the harness control file. No transfer was auto-accepted.
+- Environment note: the pinned revision declares `btleplug` unconditionally, so `default-features = false` still compiles Bluetooth dependencies. This differs from upstream `main` and must be recorded in any adoption review.
+- Result: **not tested** for reject, cancel, disconnect, service restart, abnormal-shutdown cleanup, default-feature Bluetooth comparison, and GPL-3.0/transitive dependency adoption review.
+- Follow-up: finish the remaining harness checks before adding `rqs_lib` to Viloja's package. Keep issue #2 open.
+
 ### Result log: Valent D-Bus POC (2026-11-29, partial)
 
 - Date and Viloja commit: 2026-11-29, `f0ea3c5` (probe name-selection fix) plus later uncommitted checklist updates.

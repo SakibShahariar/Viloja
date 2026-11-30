@@ -1,0 +1,83 @@
+# rquickshare POC harness (issue #2)
+
+This is a **disposable experiment**, not application code. It lives outside the
+Viloja package so it cannot change Viloja's dependency policy, CI, or shipped
+binary. It uses only rquickshare's public API from the pinned upstream revision
+`v0.11.5` (`2c5feed9`).
+
+## Safety rules
+
+- Inbound files go only to the directory passed with `--download-dir`
+  (default: a dedicated directory under the system temporary directory).
+- Nothing is auto-accepted. An inbound request is accepted only when the
+  operator passes `--accept-id` with an ID observed in the same harness run.
+- The harness never writes into Viloja's source tree or the user's Downloads.
+- Logs may contain IPs and device names; do not commit raw logs.
+
+## Build
+
+`protoc` is required for prost code generation:
+
+```sh
+dnf install protobuf-compiler
+cargo build
+```
+
+The pinned `v0.11.5` revision declares `btleplug` unconditionally, so even
+`default-features = false` still compiles Bluetooth support. This differs from
+the current upstream `main` manifest; record the pinned revision in any result.
+
+## Run
+
+Discover endpoints and observe transfer events for three minutes:
+
+```sh
+timeout 180 ./target/debug/rquickshare-poc \
+  --download-dir /tmp/viloja-rquickshare-poc-downloads
+```
+
+Submit one harmless file to an observed endpoint:
+
+```sh
+./target/debug/rquickshare-poc \
+  --download-dir /tmp/viloja-rquickshare-poc-downloads \
+  --send-to ENDPOINT_ID --file /path/to/harmless-test.txt
+```
+
+Accept a specific inbound request that the harness has printed:
+
+```sh
+./target/debug/rquickshare-poc \
+  --download-dir /tmp/viloja-rquickshare-poc-downloads \
+  --accept-id TRANSFER_ID
+```
+
+Ctrl-C calls `RQS::stop()` and waits for tasks to finish.
+
+## Result so far (2026-11-30)
+
+- Harness built from pinned `v0.11.5`; `protoc` installed as a build tool.
+- With Quick Share enabled on the paired Android phone, mDNS discovery resolved
+  one `Phone` endpoint on the same LAN (address redacted here).
+- Outbound: a tiny harmless file was submitted and the library reported
+  `SentIntroduction` → `SendingFiles` → `Finished`; the user confirmed receipt
+  on the phone.
+- Inbound: the harness observed `WaitingForUserConsent`, refused to accept until
+  an operator wrote `accept <id>` to the control file, then reported
+  `ReceivingFiles` → `Finished` and wrote the file only to the dedicated
+  temporary download directory.
+- Reject, cancel, disconnect, restart, and cleanup on abnormal shutdown are
+  **not tested yet**. Keep issue #2 open.
+
+## Evidence required before adoption
+
+- [ ] Discover a real Android Quick Share endpoint on the same Wi-Fi network.
+- [ ] Send and receive a small file end-to-end.
+- [ ] Accept, reject, cancel, disconnect, and shutdown behave safely.
+- [ ] No partial file remains after failure, cancellation, or shutdown.
+- [ ] GPL-3.0 and transitive dependency review passes before adding the library
+      to the Viloja package (the current `deny.toml` allows only Apache-2.0,
+      MIT, and Unicode-3.0 for third-party code).
+
+Keep issue #2 open until those boxes have real-device evidence. A successful
+build only proves the harness compiles.
