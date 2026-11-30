@@ -31,6 +31,8 @@ The application queries the session bus for a fixed Valent service name and Obje
 
 A missing service, failed session-bus connection, or failed discovery call is surfaced as an unavailable/error state. Automatic service appearance/disappearance recovery is implemented, but still requires runtime validation in a GNOME session.
 
+A real inbound file was sent from the paired phone and arrived on the laptop, but session-bus captures showed no incoming-transfer event from Valent. Reception is handled inside Valent; Viloja has no inbound event to approve, reject, or track through this interface. This is evidence of absence for the tested build, not proof that no other interface exists.
+
 ### 4. Diagnostic logging
 
 The backend error model now defines fixed user-facing summaries for device, network, permission, service, unsupported, invalid-request, and unknown failures. Retryability is represented separately from the raw backend detail. `BackendError::Display` emits only the safe summary; the raw detail field is retained for internal diagnostics and must not be shown directly or copied into privacy-safe logs.
