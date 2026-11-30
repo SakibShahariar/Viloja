@@ -1,8 +1,17 @@
 [advisories]
 version = 2
-unmaintained = "all"
+# Reviewed 2026-11-30: unmaintained transitive crates from the vendored Quick
+# Share fork (chrono, gcc) are not direct dependencies of Viloja. Direct
+# dependencies still fail if unmaintained.
+unmaintained = "workspace"
 yanked = "deny"
-ignore = []
+ignore = [
+    # Reviewed 2026-11-30. crypto-bigint 0.5.5 has constant-time advisories;
+    # the fix is >=0.7.6 but upgrading p256 to 0.14 breaks the pinned fork's
+    # API. Time-limited ignore forces a revisit. Practical exploitation for
+    # this LAN peer depends on feasible timing observation; see DEPENDENCY_AUDIT.
+    { id = "RUSTSEC-2026-0387", reason = "pinned by rqs_lib v0.11.5; upgrade requires an API migration", expiry = "2027-01-31" },
+]
 
 [bans]
 multiple-versions = "warn"
@@ -15,6 +24,8 @@ confidence-threshold = 0.8
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
     "MIT",
     "Unicode-3.0",
 ]
@@ -27,7 +38,7 @@ ignore = true
 # This exception is intentionally scoped to the exact vendored version.
 [[licenses.exceptions]]
 crate = "rqs_lib@0.11.5"
-allow = ["GPL-3.0"]
+allow = ["GPL-3.0-only"]
 
 [sources]
 unknown-registry = "deny"
