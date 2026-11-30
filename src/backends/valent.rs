@@ -15,7 +15,6 @@ use crate::backend::{
     SendRequest, SharingBackend, TransferId,
 };
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
 pub(crate) const VALENT_BUS_NAME: &str = "ca.andyholmes.Valent";

@@ -27,7 +27,7 @@ The contract currently provides:
 
 The current discovery prototype keeps Valent-specific D-Bus identifiers, ObjectManager calls, device decoding, signal subscriptions, and service-name watching in `src/backends/valent.rs`. The GTK application in `src/main.rs` obtains adapters only through the backend-neutral factory in `src/backends/mod.rs` and drives them through the shared `SharingBackend` contract; no protocol-specific adapter is constructed in the application layer. This is still one experimental adapter, not a validated multi-backend runtime.
 
-Valent discovery and an outbound file-send operation are implemented through the shared adapter. The send operation activates the runtime-verified `share.uris` D-Bus action with an `as` parameter of `file://` URIs. Pairing remains delegated to Valent; receiving, cancellation, progress/completion events, and transfer history remain unavailable. Do not advertise these actions until real backend operations and tests exist.
+Valent discovery and an outbound file-send operation are implemented through the shared adapter. The send operation activates the runtime-verified `share.uris` D-Bus action with an `as` parameter of `file://` URIs. A second, independent Quick Share adapter uses a patched local `rqs_lib` fork on its own Tokio thread and exposes only the verified outbound send path. Pairing remains delegated to Valent; receiving, cancellation, progress/completion events, and transfer history remain unavailable in both adapters. Only the first registered adapter is started in the current UI; the others appear in capability cards as stopped. Do not advertise unsupported actions.
 
 ### Contract semantics
 

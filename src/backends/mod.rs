@@ -4,6 +4,7 @@
 //! Protocol-specific modules live here so their names, identifiers, and wire
 //! details never become part of the application-facing abstraction.
 
+mod quickshare;
 mod valent;
 
 use crate::backend::SharingBackend;
@@ -14,7 +15,10 @@ use crate::backend::SharingBackend;
 /// the application-facing boundary ready for independent adapters without
 /// making the UI aware of any concrete implementation.
 pub(crate) fn default_backends() -> Vec<Box<dyn SharingBackend>> {
-    vec![valent::create_backend()]
+    vec![
+        valent::create_backend(),
+        Box::new(quickshare::QuickShareBackend::new()),
+    ]
 }
 
 #[cfg(test)]

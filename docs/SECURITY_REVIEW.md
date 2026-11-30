@@ -8,7 +8,7 @@ Review basis: Viloja's current GTK4/libadwaita prototype, Valent session-D-Bus d
 
 - Viloja queries the user's session D-Bus for Valent device objects and displays discovered device names and connection state.
 - Pairing and trust management remain the responsibility of Valent. Viloja does not implement identity verification or pairing.
-- Viloja can submit outbound file URIs to a paired device through Valent's runtime-verified `share.uris` action. It does not receive files, write received files, or implement an inbound-transfer approval flow.
+- Viloja can submit outbound file URIs to a paired device through Valent's runtime-verified `share.uris` action, or through the independent Quick Share adapter's verified `SendInfo` path. It does not receive files in the application, write received files, or implement an inbound-transfer approval flow. The POC harness demonstrated inbound approval separately, but that flow is not in Viloja.
 - The send path validates that every selected entry is a readable regular file and converts local paths to `file://` URIs. It does not expose raw filesystem errors or device identifiers in the UI or diagnostics.
 - Viloja does not currently implement its own encryption or transport protocol. Transport security is delegated to the external backend and has not been independently verified here.
 - The backend transfer types and fake contract tests are models for future integration; they are not evidence that real transfers or filesystem cleanup work. One real outbound send was observed end-to-end during the POC, but the app has no completion or cancellation signal for it.

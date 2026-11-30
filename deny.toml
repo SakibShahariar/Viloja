@@ -22,8 +22,19 @@ allow = [
 [licenses.private]
 ignore = true
 
+# Reviewed 2026-11-30: the vendored rqs_lib fork is GPL-3.0, matching its
+# upstream LICENSE. Viloja is GPL-3.0-or-later and may select GPL-3.0 terms.
+# This exception is intentionally scoped to the exact vendored version.
+[[licenses.exceptions]]
+crate = "rqs_lib"
+version = "0.11.5"
+allow = ["GPL-3.0"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# Reviewed 2026-11-30: rqs_lib pins this maintainer fork for its
+# register_resend mDNS API. The branch specifier is pinned in Cargo.lock.
+required-git-spec = "branch"
+allow-git = ["https://github.com/Martichou/mdns-sd"]
