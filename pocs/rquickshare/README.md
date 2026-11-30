@@ -74,11 +74,13 @@ finish.
   the transfer to `Cancelled`. **A partially written file remained in the
   download directory after both cancellation and clean shutdown.** Reported
   upstream as [Martichou/rquickshare#451](https://github.com/Martichou/rquickshare/issues/451).
-- Harness-level mitigation: the harness now records destination and file names
-  from `WaitingForUserConsent` metadata and removes partial files after
-  `Cancelled`, `Rejected`, or an unfinished clean shutdown. It only acts inside
-  the dedicated download directory on single-component file names. This is a
-  mitigation, not an upstream fix; issue #2 stays open.
+- Harness-level mitigation: the harness records destination and file names from
+  `WaitingForUserConsent` metadata and removes partial files after `Cancelled`,
+  `Rejected`, or an unfinished clean shutdown. It only acts inside the dedicated
+  download directory on single-component file names. This was revalidated on a
+  live cancel: the transfer reached `Cancelled`, the harness logged removal of
+  the partial file, and the download directory was empty afterward. This is a
+  mitigation, not an upstream fix; issue #451 remains open upstream.
 - Disconnect and service restart are **not tested yet**.
 
 ## Evidence required before adoption
