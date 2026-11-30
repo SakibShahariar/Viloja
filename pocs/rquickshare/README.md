@@ -81,6 +81,8 @@ finish.
   live cancel: the transfer reached `Cancelled`, the harness logged removal of
   the partial file, and the download directory was empty afterward. This is a
   mitigation, not an upstream fix; issue #451 remains open upstream.
+- Dependency review found a **blocking license conflict**: the pinned graph includes `sys_metrics` v0.2.7, which is AGPL-3.0 in both manifest and `LICENSE`. Viloja is GPL-3.0-or-later, so adoption requires an owner decision to relicense or replace that dependency. See `docs/DEPENDENCY_AUDIT.md`.
+- Feature comparison: upstream default features add `bluer` (BlueZ); with `default-features = false` the `bluer` crate is absent but `btleplug` is still compiled because the pinned revision declares it unconditionally. Both build here; no Bluetooth controller was available for runtime testing.
 - Disconnect and service restart are **not tested yet**.
 
 ## Evidence required before adoption

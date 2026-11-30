@@ -46,11 +46,23 @@ These projects are research candidates only. None is currently listed in \`Cargo
 | Candidate | License information found | Decision |
 | --- | --- | --- |
 | [Valent](https://github.com/andyholmes/valent) | GPL-3.0-or-later, as recorded in the feasibility research | Do not link, copy, or package it until the intended integration boundary and license obligations are reviewed. |
-| [rquickshare](https://github.com/Martichou/rquickshare) | GPL-3.0, as recorded in the feasibility research | Do not adopt until the intended distribution and linking model is reviewed. |
+| [rquickshare](https://github.com/Martichou/rquickshare) | The pinned `rqs_lib` v0.11.5 commit has a GPLv3 `LICENSE` file but no `license` field in its manifest. Its transitive dependency `sys_metrics` (a Git fork pinned by `rqs_lib`) declares `AGPL-3.0` in both its manifest and `LICENSE`. Another transitive Git fork, `mdns-sd`, declares Apache-2.0 OR MIT. One transitive registry crate declares MPL-2.0, which the current `deny.toml` does not allow. | **Blocked pending owner decision.** An AGPL-3.0 dependency cannot be combined into a GPL-3.0-or-later application without relicensing or replacing that dependency. Adoption would also require reviewed policy exceptions for Git sources and non-allowlisted licenses. No `deny.toml` change has been made. |
 | [Packet](https://github.com/nozwock/packet) | GPL-3.0, as recorded in the feasibility research | Reference only; do not reuse code before review. |
 | [GnomeQS](https://github.com/weversonl/gnome-quick-share) | Its README declares AGPL-3.0, while the checked-in \`LICENSE\` begins with the GNU GPL version 3 text. | **Blocked:** do not use or copy its code until its maintainers clarify the discrepancy and the repository's licensing is consistent. |
 
 The GnomeQS discrepancy is external to Viloja and cannot be resolved by changing Viloja's files. The upstream maintainers must clarify whether AGPL-3.0 or GPL-3.0 applies. Until then, GnomeQS is not an approved source or dependency.
+
+### rquickshare POC dependency details (2026-11-30)
+
+The disposable harness under `pocs/rquickshare/` resolved 228 packages (including the harness itself) from the pinned `rqs_lib` v0.11.5 graph. The relevant findings are:
+
+- `rqs_lib` v0.11.5: upstream `LICENSE` is GPLv3; its manifest has no `license` field, so automated metadata reports it as unknown.
+- `sys_metrics` v0.2.7: **AGPL-3.0** in both manifest and `LICENSE`. This is incompatible with Viloja's declared `GPL-3.0-or-later` unless the application is relicensed or the dependency is replaced.
+- `mdns-sd` v0.10.4: Apache-2.0 OR MIT, but sourced from a maintainer Git fork, which the current `[sources]` policy denies.
+- `option-ext` v0.2.0: MPL-2.0, not in the current `[licenses.allow]` list.
+- Feature comparison: with the upstream default features enabled, the graph adds `bluer` v0.17.4 (BlueZ/D-Bus Bluetooth support). With `default-features = false`, `bluer` is absent but `btleplug` v0.11.8 is still compiled because the pinned revision declares it unconditionally. Both configurations build on this machine; no Bluetooth controller is available to test runtime behavior.
+
+These findings are recorded for the owner's decision. The harness is not part of Viloja's workspace, build, CI, or published dependencies.
 
 ## Maintenance and security review limits
 
