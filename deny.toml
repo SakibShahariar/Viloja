@@ -26,8 +26,7 @@ ignore = true
 # upstream LICENSE. Viloja is GPL-3.0-or-later and may select GPL-3.0 terms.
 # This exception is intentionally scoped to the exact vendored version.
 [[licenses.exceptions]]
-crate = "rqs_lib"
-version = "0.11.5"
+crate = "rqs_lib@0.11.5"
 allow = ["GPL-3.0"]
 
 [sources]
