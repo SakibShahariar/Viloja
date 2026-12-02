@@ -64,6 +64,24 @@ fn make_action_row(title: &str) -> adw::ActionRow {
 /// Rows added to a `PreferencesGroup` through `add`, tracked so the group can be
 /// cleared without touching its internal header/list widgets.
 type GroupRows = Rc<RefCell<Vec<adw::PreferencesRow>>>;
+type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
+
+fn install_transfer_styles(window: &adw::ApplicationWindow) {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(
+        ".transfer-drop { min-height: 150px; border-radius: 16px; border: 2px dashed alpha(currentColor, 0.25); } \
+         .transfer-drop:hover { background-color: alpha(currentColor, 0.06); } \
+         .transfer-card, .device-card { border-radius: 12px; padding: 12px; background-color: alpha(currentColor, 0.05); } \
+         .device-card { min-width: 190px; min-height: 86px; } \
+         .transfer-title { font-weight: bold; font-size: 20px; } \
+         .transfer-hint { opacity: 0.7; }",
+    );
+    gtk::style_context_add_provider_for_display(
+        &gtk::prelude::WidgetExt::display(window),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
 
 fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     for row in rows.borrow_mut().drain(..) {
@@ -77,17 +95,15 @@ fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<adw::
     rows.borrow_mut().push(row);
 }
 
-fn render_selected_files(group: &adw::PreferencesGroup, rows: &GroupRows, files: &[PathBuf]) {
-    clear_group(group, rows);
+fn render_selected_files(flow: &gtk::FlowBox, rows: &FlowRows, files: &[PathBuf]) {
+    clear_flow(flow, rows);
     if files.is_empty() {
-        add_row(
-            group,
-            rows,
-            &adw::ActionRow::builder()
-                .title("No files selected")
-                .subtitle("Use Choose files… to add files to this request.")
-                .build(),
-        );
+        let label = gtk::Label::builder()
+            .label("No files selected yet")
+            .css_classes(["transfer-hint"])
+            .build();
+        flow.insert(&label, -1);
+        rows.borrow_mut().push(label.upcast());
         return;
     }
     for path in files {
@@ -98,14 +114,25 @@ fn render_selected_files(group: &adw::PreferencesGroup, rows: &GroupRows, files:
         let size = std::fs::metadata(path)
             .map(|metadata| format_size(metadata.len()))
             .unwrap_or_else(|_| "unknown size".into());
-        add_row(
-            group,
-            rows,
-            &adw::ActionRow::builder()
-                .title(&name)
-                .subtitle(&size)
+        let card = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["transfer-card"])
+            .spacing(4)
+            .build();
+        card.append(
+            &gtk::Label::builder()
+                .label(&name)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build(),
         );
+        card.append(
+            &gtk::Label::builder()
+                .label(&size)
+                .css_classes(["dim-label"])
+                .build(),
+        );
+        flow.insert(&card, -1);
+        rows.borrow_mut().push(card.upcast());
     }
 }
 
@@ -143,6 +170,12 @@ fn render_recent_transfers(
     }
 }
 
+fn clear_flow(flow: &gtk::FlowBox, rows: &FlowRows) {
+    for widget in rows.borrow_mut().drain(..) {
+        flow.remove(&widget);
+    }
+}
+
 fn tail_lines(text: &str, limit: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
@@ -173,6 +206,83 @@ fn format_size(bytes: u64) -> String {
         format!("{:.1} KiB", bytes as f64 / KIB as f64)
     } else {
         format!("{bytes} B")
+    }
+}
+
+fn render_send_devices(
+    flow: &gtk::FlowBox,
+    rows: &FlowRows,
+    devices: &HashMap<backend::DeviceId, backend::Device>,
+    registry: &backend::BackendRegistry,
+    files: &Rc<RefCell<Vec<PathBuf>>>,
+    transfers: &[backend::TransferSnapshot],
+    callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
+) {
+    clear_flow(flow, rows);
+    let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
+    entries.sort_by_key(|device| device.name.to_lowercase());
+    if entries.is_empty() {
+        let label = gtk::Label::builder()
+            .label("Searching for nearby devices…")
+            .css_classes(["transfer-hint"])
+            .build();
+        flow.insert(&label, -1);
+        rows.borrow_mut().push(label.upcast());
+        return;
+    }
+
+    for device in entries {
+        let backend_name = backend_display_name(registry, &device.backend);
+        let state = transfers
+            .iter()
+            .find(|transfer| transfer.device.id == device.id)
+            .and_then(|transfer| {
+                transfer.progress_percent().map(|percent| {
+                    format!("{} · {}%", transfer_state_label(&transfer.state), percent)
+                })
+            })
+            .unwrap_or_else(|| connection_label(&device).to_string());
+        let card = gtk::Button::builder()
+            .css_classes(["device-card"])
+            .sensitive(!files.borrow().is_empty())
+            .build();
+        let inner = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        inner.append(
+            &gtk::Label::builder()
+                .label(&device.name)
+                .css_classes(["transfer-title"])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build(),
+        );
+        inner.append(
+            &gtk::Label::builder()
+                .label(&backend_name)
+                .css_classes(["dim-label"])
+                .build(),
+        );
+        inner.append(
+            &gtk::Label::builder()
+                .label(&state)
+                .css_classes(["transfer-hint"])
+                .build(),
+        );
+        card.set_child(Some(&inner));
+
+        let selection = DeviceSelection {
+            backend: device.backend.clone(),
+            device: device.id.clone(),
+        };
+        let callback = callback.clone();
+        card.connect_clicked(move |_| {
+            if let Some(send) = callback.borrow().as_ref() {
+                send(selection.clone());
+            }
+        });
+        flow.insert(&card, -1);
+        rows.borrow_mut().push(card.upcast());
     }
 }
 
@@ -479,6 +589,7 @@ fn build_ui(app: &adw::Application) {
         .default_width(1000)
         .default_height(700)
         .build();
+    install_transfer_styles(&window);
 
     // The application only knows the shared contract and the neutral adapter
     // factory; it never constructs a protocol-specific backend itself.
@@ -530,11 +641,20 @@ fn build_ui(app: &adw::Application) {
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let recent_transfers: Rc<RefCell<Vec<backend::TransferSnapshot>>> =
         Rc::new(RefCell::new(Vec::new()));
-    let file_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let file_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
     let recent_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let send_device_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
+    let send_callback: Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>> =
+        Rc::new(RefCell::new(None));
     let recent_group = adw::PreferencesGroup::builder()
         .title("Recent requests")
         .description("Submitted transfers and the progress reported by each backend.")
+        .build();
+    let send_device_group = gtk::FlowBox::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .selection_mode(gtk::SelectionMode::None)
+        .row_spacing(12)
+        .column_spacing(12)
         .build();
     let progress_row = adw::ActionRow::builder()
         .title("Transfer progress")
@@ -545,9 +665,19 @@ fn build_ui(app: &adw::Application) {
         .valign(gtk::Align::Center)
         .build();
     progress_row.add_suffix(&progress_bar);
-    let send_button = make_action_row("Send selected files");
+    let send_button = make_action_row("Send to selected device");
     send_button.add_css_class("suggested-action");
     send_button.set_sensitive(false);
+    let send_result_status = adw::ActionRow::builder()
+        .title("Last request")
+        .subtitle("No transfer requested.")
+        .build();
+    let send_spinner = gtk::Spinner::builder()
+        .width_request(16)
+        .height_request(16)
+        .visible(false)
+        .build();
+    send_result_status.add_prefix(&send_spinner);
     let selection_status = adw::ActionRow::builder()
         .title("Selected destination")
         .subtitle("No device selected.")
@@ -673,6 +803,10 @@ fn build_ui(app: &adw::Application) {
     let transfers_for_events = recent_transfers.clone();
     let recent_group_for_events = recent_group.clone();
     let recent_rows_for_events = recent_rows.clone();
+    let send_devices_for_events = send_device_group.clone();
+    let send_rows_for_events = send_device_rows.clone();
+    let files_for_events = selected_files.clone();
+    let send_cb_for_events = send_callback.clone();
     glib::timeout_add_local(Duration::from_millis(50), move || {
         loop {
             let event = match receiver.try_recv() {
@@ -748,6 +882,15 @@ fn build_ui(app: &adw::Application) {
                         &selected_for_events,
                         &updating_for_events,
                     );
+                    render_send_devices(
+                        &send_devices_for_events,
+                        &send_rows_for_events,
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &files_for_events,
+                        &transfers_for_events.borrow(),
+                        &send_cb_for_events,
+                    );
                     status_for_events.set_subtitle(&format!(
                         "Found {count} device{}.",
                         if count == 1 { "" } else { "s" }
@@ -780,6 +923,15 @@ fn build_ui(app: &adw::Application) {
                         &selected_for_events,
                         &updating_for_events,
                     );
+                    render_send_devices(
+                        &send_devices_for_events,
+                        &send_rows_for_events,
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &files_for_events,
+                        &transfers_for_events.borrow(),
+                        &send_cb_for_events,
+                    );
                 }
                 backend::BackendEvent::DeviceLost(device_id) => {
                     devices_for_events.borrow_mut().remove(&device_id);
@@ -799,6 +951,15 @@ fn build_ui(app: &adw::Application) {
                         &choices_for_events,
                         &selected_for_events,
                         &updating_for_events,
+                    );
+                    render_send_devices(
+                        &send_devices_for_events,
+                        &send_rows_for_events,
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &files_for_events,
+                        &transfers_for_events.borrow(),
+                        &send_cb_for_events,
                     );
                 }
                 backend::BackendEvent::BackendSnapshotChanged(snapshot) => {
@@ -821,6 +982,15 @@ fn build_ui(app: &adw::Application) {
                         &selected_for_events,
                         &updating_for_events,
                     );
+                    render_send_devices(
+                        &send_devices_for_events,
+                        &send_rows_for_events,
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &files_for_events,
+                        &transfers_for_events.borrow(),
+                        &send_cb_for_events,
+                    );
                 }
                 backend::BackendEvent::IncomingTransfer(_) => {}
                 backend::BackendEvent::TransferUpdated(snapshot) => {
@@ -837,6 +1007,15 @@ fn build_ui(app: &adw::Application) {
                         &recent_group_for_events,
                         &recent_rows_for_events,
                         &transfers_for_events.borrow(),
+                    );
+                    render_send_devices(
+                        &send_devices_for_events,
+                        &send_rows_for_events,
+                        &devices_for_events.borrow(),
+                        &registry_for_events.borrow(),
+                        &files_for_events,
+                        &transfers_for_events.borrow(),
+                        &send_cb_for_events,
                     );
                 }
             }
@@ -873,59 +1052,102 @@ fn build_ui(app: &adw::Application) {
 
     stack.add_titled(&nearby, Some("nearby"), "Nearby");
 
-    // Send files
-    let send = make_page(
-        "Send files",
-        "Choose a paired device and files, then submit them to the active backend.",
+    // Send files - transfer workspace, not a settings form
+    let send = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(760)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_top(24)
+        .margin_bottom(32)
+        .build();
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(20)
+        .build();
+
+    content.append(
+        &gtk::Label::builder()
+            .label("Send files")
+            .css_classes(["transfer-title"])
+            .xalign(0.0)
+            .build(),
     );
-    let destination_group = adw::PreferencesGroup::builder()
-        .title("Destination")
-        .description("Pick a device here, or use Nearby to refresh discovery.")
+    content.append(
+        &gtk::Label::builder()
+            .label("Choose files, then tap a device to send them.")
+            .css_classes(["transfer-hint"])
+            .xalign(0.0)
+            .build(),
+    );
+
+    let choose_button = gtk::Button::builder()
+        .css_classes(["transfer-drop"])
         .build();
-    destination_group.add(&destination_combo);
-    destination_group.add(&destination_status);
-    destination_group.add(&change_destination);
-    send.add(&destination_group);
-    let file_group = adw::PreferencesGroup::builder()
-        .title("Files to send")
-        .description("Choose one or more files. Each file appears here before you send.")
+    let drop_inner = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
         .build();
-    let choose_button = make_action_row("Choose files…");
-    choose_button.add_css_class("suggested-action");
-    file_group.add(&choose_button);
-    send.add(&file_group);
+    drop_inner.append(
+        &gtk::Image::builder()
+            .icon_name("document-open-symbolic")
+            .pixel_size(48)
+            .build(),
+    );
+    drop_inner.append(
+        &gtk::Label::builder()
+            .label("Drop files here or click to choose")
+            .build(),
+    );
+    let send_selection_status = gtk::Label::builder()
+        .label("No files selected yet")
+        .css_classes(["transfer-hint"])
+        .build();
+    drop_inner.append(&send_selection_status);
+    choose_button.set_child(Some(&drop_inner));
+    content.append(&choose_button);
+
+    let file_group = gtk::FlowBox::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .selection_mode(gtk::SelectionMode::None)
+        .row_spacing(12)
+        .column_spacing(12)
+        .build();
     render_selected_files(&file_group, &file_rows, &selected_files.borrow());
-    let send_selection_status = adw::ActionRow::builder()
-        .title("Selected files")
-        .subtitle("No files selected.")
+    content.append(&file_group);
+
+    content.append(
+        &gtk::Label::builder()
+            .label("Nearby devices")
+            .css_classes(["transfer-title"])
+            .xalign(0.0)
+            .build(),
+    );
+    content.append(&send_device_group);
+
+    let transfer_card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["transfer-card"])
         .build();
-    let send_result_status = adw::ActionRow::builder()
-        .title("Last request")
-        .subtitle("No transfer requested.")
+    transfer_card.append(&send_button);
+    let cancel_button = gtk::Button::builder()
+        .label("Cancel transfer")
+        .sensitive(false)
         .build();
-    // GTK's spinner is used because AdwSpinner needs libadwaita 1.6 while the
-    // CI image provides 1.5. It is only a functional progress indicator.
-    let send_spinner = gtk::Spinner::builder()
-        .width_request(16)
-        .height_request(16)
-        .visible(false)
-        .build();
-    send_result_status.add_prefix(&send_spinner);
-    let cancel_button = make_action_row("Cancel transfer");
-    cancel_button.set_sensitive(false);
-    let transfer_status = adw::PreferencesGroup::builder()
-        .title("Send")
-        .description(
-            "Submit the request, then watch progress here. Cancellation is not exposed by the current backends.",
-        )
-        .build();
-    transfer_status.add(&send_button);
-    transfer_status.add(&cancel_button);
-    transfer_status.add(&send_result_status);
-    transfer_status.add(&progress_row);
-    send.add(&transfer_status);
-    render_recent_transfers(&recent_group, &recent_rows, &recent_transfers.borrow());
-    send.add(&recent_group);
+    transfer_card.append(&cancel_button);
+    transfer_card.append(&send_result_status);
+    transfer_card.append(&progress_row);
+    content.append(&transfer_card);
+    content.append(&recent_group);
+
+    clamp.set_child(Some(&content));
+    send.set_child(Some(&clamp));
     stack.add_titled(&send, Some("send"), "Send files");
 
     // Transfers
@@ -1007,6 +1229,7 @@ fn build_ui(app: &adw::Application) {
     diagnostics_group.add(&clear_diagnostics);
     settings.add(&diagnostics_group);
     stack.add_titled(&settings, Some("settings"), "Settings");
+    stack.set_visible_child_name("send");
 
     // Text-only tab bar. AdwViewSwitcher renders a placeholder image for pages
     // without icon names, so a linked set of toggle buttons gives clean labels
@@ -1076,7 +1299,13 @@ fn build_ui(app: &adw::Application) {
     let result_for_chooser = send_result_status.clone();
     let file_group_for_chooser = file_group.clone();
     let file_rows_for_chooser = file_rows.clone();
-    choose_button.connect_activated(move |_| {
+    let send_devices_for_chooser = send_device_group.clone();
+    let send_rows_for_chooser = send_device_rows.clone();
+    let send_cb_for_chooser = send_callback.clone();
+    let devices_for_chooser = known_devices.clone();
+    let registry_for_chooser = backend_registry.clone();
+    let transfers_for_chooser = recent_transfers.clone();
+    choose_button.connect_clicked(move |_| {
         let chooser = gtk::FileChooserNative::new(
             Some("Choose files to send"),
             Some(&chooser_window),
@@ -1093,6 +1322,12 @@ fn build_ui(app: &adw::Application) {
         let result = result_for_chooser.clone();
         let group = file_group_for_chooser.clone();
         let rows = file_rows_for_chooser.clone();
+        let send_devices = send_devices_for_chooser.clone();
+        let send_rows = send_rows_for_chooser.clone();
+        let send_cb = send_cb_for_chooser.clone();
+        let devices = devices_for_chooser.clone();
+        let registry = registry_for_chooser.clone();
+        let transfers = transfers_for_chooser.clone();
         chooser.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
                 let model = dialog.files();
@@ -1104,16 +1339,23 @@ fn build_ui(app: &adw::Application) {
                 let count = selected.len();
                 *files.borrow_mut() = selected.clone();
                 render_selected_files(&group, &rows, &selected);
+                render_send_devices(
+                    &send_devices,
+                    &send_rows,
+                    &devices.borrow(),
+                    &registry.borrow(),
+                    &files,
+                    &transfers.borrow(),
+                    &send_cb,
+                );
                 button.set_sensitive(send_is_ready(&device, &files));
                 result.set_subtitle("No transfer requested.");
                 if count == 0 {
-                    status.set_subtitle("No usable local files were selected.");
+                    status.set_label("No usable local files were selected.");
                 } else if count == 1 {
-                    status.set_subtitle("1 file selected. Choose a device and send.");
+                    status.set_label("1 file selected. Tap a device to send.");
                 } else {
-                    status.set_subtitle(&format!(
-                        "{count} files selected. Choose a device and send."
-                    ));
+                    status.set_label(&format!("{count} files selected. Tap a device to send."));
                 }
             }
             dialog.destroy();
@@ -1121,109 +1363,122 @@ fn build_ui(app: &adw::Application) {
         chooser.show();
     });
 
-    let backends_for_send = backends.clone();
-    let device_for_send = selected_device.clone();
-    let files_for_send = selected_files.clone();
-    let button_for_send = send_button.clone();
-    let result_for_send = send_result_status.clone();
-    let spinner_for_send = send_spinner.clone();
-    let selection_for_send = send_selection_status.clone();
-    let file_group_for_send = file_group.clone();
-    let file_rows_for_send = file_rows.clone();
-    let transfers_for_send = recent_transfers.clone();
-    let recent_group_for_send = recent_group.clone();
-    let recent_rows_for_send = recent_rows.clone();
-    let known_devices_for_send = known_devices.clone();
-    send_button.connect_activated(move |_| {
-        let Some(selection) = device_for_send.borrow().clone() else {
-            result_for_send.set_subtitle("Select a destination device first.");
-            return;
-        };
-        let files = files_for_send.borrow().clone();
-        if files.is_empty() {
-            result_for_send.set_subtitle("Select at least one file first.");
-            return;
-        }
-
-        let backend_id = selection.backend.clone();
-        let index = backends_for_send.borrow().iter().position(|slot| {
-            slot.as_ref()
-                .is_some_and(|adapter| adapter.id() == backend_id)
-        });
-        let Some(index) = index else {
-            result_for_send.set_subtitle("The backend for this device is not available.");
-            return;
-        };
-
-        button_for_send.set_sensitive(false);
-        spinner_for_send.set_visible(true);
-        spinner_for_send.start();
-        result_for_send.set_subtitle("Submitting the request…");
-        let backends = backends_for_send.clone();
-        let button = button_for_send.clone();
-        let result = result_for_send.clone();
-        let spinner = spinner_for_send.clone();
-        let device_check = device_for_send.clone();
-        let files_check = files_for_send.clone();
-        let selection_status = selection_for_send.clone();
-        let file_group = file_group_for_send.clone();
-        let file_rows = file_rows_for_send.clone();
-        let transfers = transfers_for_send.clone();
-        let recent_group = recent_group_for_send.clone();
-        let recent_rows = recent_rows_for_send.clone();
-        let known_devices = known_devices_for_send.clone();
-        glib::MainContext::default().spawn_local(async move {
-            let adapter = backends.borrow_mut()[index].take();
-            let Some(mut adapter) = adapter else {
-                spinner.set_visible(false);
-                spinner.stop();
+    let do_send = {
+        let backends = backends.clone();
+        let files = selected_files.clone();
+        let button = send_button.clone();
+        let result = send_result_status.clone();
+        let spinner = send_spinner.clone();
+        let selection_status = send_selection_status.clone();
+        let file_group = file_group.clone();
+        let file_rows = file_rows.clone();
+        let transfers = recent_transfers.clone();
+        let recent_group = recent_group.clone();
+        let recent_rows = recent_rows.clone();
+        let known_devices = known_devices.clone();
+        let selected_device = selected_device.clone();
+        Rc::new(move |selection: DeviceSelection| {
+            let files_for_request = files.borrow().clone();
+            if files_for_request.is_empty() {
+                result.set_subtitle("Select at least one file first.");
+                return;
+            }
+            let backend_id = selection.backend.clone();
+            let index = backends.borrow().iter().position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|adapter| adapter.id() == backend_id)
+            });
+            let Some(index) = index else {
                 result.set_subtitle("The backend for this device is not available.");
-                button.set_sensitive(send_is_ready(&device_check, &files_check));
                 return;
             };
-            let outcome = adapter
-                .send_files(backend::SendRequest {
-                    device_id: selection.device.clone(),
-                    files,
-                })
-                .await;
-            backends.borrow_mut()[index] = Some(adapter);
 
-            match outcome {
-                Ok(id) => {
-                    // One click means one request. Keep the selection only when
-                    // submission fails so the user can retry without rechoosing.
-                    files_check.borrow_mut().clear();
-                    selection_status.set_subtitle("No files selected.");
-                    render_selected_files(&file_group, &file_rows, &files_check.borrow());
-                    result.set_subtitle(&format!(
-                        "Request {} submitted. Confirm delivery on the receiving device.",
-                        id.0
-                    ));
-                    if let Some(device) = known_devices.borrow().get(&selection.device).cloned() {
-                        upsert_transfer(
-                            &transfers,
-                            backend::TransferSnapshot {
-                                id: id.clone(),
-                                backend: device.backend.clone(),
-                                device,
-                                direction: backend::TransferDirection::Outgoing,
-                                state: backend::TransferState::Queued,
-                                bytes_transferred: 0,
-                                total_bytes: None,
-                            },
-                        );
-                        render_recent_transfers(&recent_group, &recent_rows, &transfers.borrow());
+            button.set_sensitive(false);
+            spinner.set_visible(true);
+            spinner.start();
+            result.set_subtitle("Submitting the request…");
+            let backends = backends.clone();
+            let button = button.clone();
+            let result = result.clone();
+            let spinner = spinner.clone();
+            let device_check = selected_device.clone();
+            let files_check = files.clone();
+            let selection_status = selection_status.clone();
+            let file_group = file_group.clone();
+            let file_rows = file_rows.clone();
+            let transfers = transfers.clone();
+            let recent_group = recent_group.clone();
+            let recent_rows = recent_rows.clone();
+            let known_devices = known_devices.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let adapter = backends.borrow_mut()[index].take();
+                let Some(mut adapter) = adapter else {
+                    spinner.set_visible(false);
+                    spinner.stop();
+                    result.set_subtitle("The backend for this device is not available.");
+                    button.set_sensitive(send_is_ready(&device_check, &files_check));
+                    return;
+                };
+                let outcome = adapter
+                    .send_files(backend::SendRequest {
+                        device_id: selection.device.clone(),
+                        files: files_for_request,
+                    })
+                    .await;
+                backends.borrow_mut()[index] = Some(adapter);
+
+                match outcome {
+                    Ok(id) => {
+                        files_check.borrow_mut().clear();
+                        selection_status.set_label("No files selected yet");
+                        render_selected_files(&file_group, &file_rows, &files_check.borrow());
+                        result.set_subtitle(&format!(
+                            "Request {} submitted. Confirm delivery on the receiving device.",
+                            id.0
+                        ));
+                        if let Some(device) = known_devices.borrow().get(&selection.device).cloned()
+                        {
+                            upsert_transfer(
+                                &transfers,
+                                backend::TransferSnapshot {
+                                    id: id.clone(),
+                                    backend: device.backend.clone(),
+                                    device,
+                                    direction: backend::TransferDirection::Outgoing,
+                                    state: backend::TransferState::Queued,
+                                    bytes_transferred: 0,
+                                    total_bytes: None,
+                                },
+                            );
+                            render_recent_transfers(
+                                &recent_group,
+                                &recent_rows,
+                                &transfers.borrow(),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        result.set_subtitle(error.user_message());
                     }
                 }
-                Err(error) => {
-                    result.set_subtitle(error.user_message());
-                }
-            }
-            spinner.set_visible(false);
-            spinner.stop();
-            button.set_sensitive(send_is_ready(&device_check, &files_check));
-        });
+                spinner.set_visible(false);
+                spinner.stop();
+                button.set_sensitive(send_is_ready(&device_check, &files_check));
+            });
+        })
+    };
+
+    *send_callback.borrow_mut() = Some(Box::new({
+        let do_send = do_send.clone();
+        move |selection| do_send(selection)
+    }));
+
+    let device_for_button = selected_device.clone();
+    send_button.connect_activated(move |_| {
+        let Some(selection) = device_for_button.borrow().clone() else {
+            return;
+        };
+        do_send(selection);
     });
 
     start_backends(backends.clone(), event_sender, refresh_button.clone());
