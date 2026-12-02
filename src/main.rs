@@ -209,6 +209,85 @@ fn format_size(bytes: u64) -> String {
     }
 }
 
+fn redraw_device_views(
+    devices: &HashMap<backend::DeviceId, backend::Device>,
+    registry: &backend::BackendRegistry,
+    nearby_flow: &gtk::FlowBox,
+    nearby_rows: &FlowRows,
+    nearby_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
+    send_flow: &gtk::FlowBox,
+    send_rows: &FlowRows,
+    files: &Rc<RefCell<Vec<PathBuf>>>,
+    transfers: &[backend::TransferSnapshot],
+    send_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
+) {
+    render_nearby_devices(nearby_flow, nearby_rows, devices, registry, nearby_callback);
+    render_send_devices(
+        send_flow,
+        send_rows,
+        devices,
+        registry,
+        files,
+        transfers,
+        send_callback,
+    );
+}
+
+fn render_nearby_devices(
+    flow: &gtk::FlowBox,
+    rows: &FlowRows,
+    devices: &HashMap<backend::DeviceId, backend::Device>,
+    registry: &backend::BackendRegistry,
+    callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
+) {
+    clear_flow(flow, rows);
+    let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
+    entries.sort_by_key(|device| device.name.to_lowercase());
+    if entries.is_empty() {
+        let label = gtk::Label::builder()
+            .label("Searching for nearby devices…")
+            .css_classes(["transfer-hint"])
+            .build();
+        flow.insert(&label, -1);
+        rows.borrow_mut().push(label.upcast());
+        return;
+    }
+    for device in entries {
+        let backend_name = backend_display_name(registry, &device.backend);
+        let card = gtk::Button::builder().css_classes(["device-card"]).build();
+        let inner = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        inner.append(
+            &gtk::Label::builder()
+                .label(&device.name)
+                .css_classes(["transfer-title"])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build(),
+        );
+        inner.append(
+            &gtk::Label::builder()
+                .label(&format!("{backend_name} · {}", connection_label(&device)))
+                .css_classes(["transfer-hint"])
+                .build(),
+        );
+        card.set_child(Some(&inner));
+        let selection = DeviceSelection {
+            backend: device.backend.clone(),
+            device: device.id.clone(),
+        };
+        let callback = callback.clone();
+        card.connect_clicked(move |_| {
+            if let Some(open) = callback.borrow().as_ref() {
+                open(selection.clone());
+            }
+        });
+        flow.insert(&card, -1);
+        rows.borrow_mut().push(card.upcast());
+    }
+}
+
 fn render_send_devices(
     flow: &gtk::FlowBox,
     rows: &FlowRows,
@@ -426,7 +505,7 @@ fn render_device_list(
 fn start_backends(
     backends: BackendSlots,
     events: std::sync::mpsc::Sender<backend::BackendEvent>,
-    refresh_button: adw::ActionRow,
+    refresh_button: gtk::Button,
 ) {
     diagnostics::record(
         DiagnosticLevel::Info,
@@ -612,31 +691,7 @@ fn build_ui(app: &adw::Application) {
     stack.set_hexpand(true);
     // The title widget is attached after all pages are registered below.
 
-    // Nearby
-    let nearby = make_page(
-        "Nearby",
-        "Find devices known to the active sharing backend.",
-    );
-    let discovery_group = adw::PreferencesGroup::builder().title("Discovery").build();
-    let discovery_status = adw::ActionRow::builder()
-        .title("Status")
-        .subtitle("Starting device discovery…")
-        .build();
-    if backends.borrow().is_empty() {
-        discovery_status.set_subtitle("No sharing backends are available.");
-    }
-    let refresh_button = make_action_row("Refresh devices");
-    refresh_button.add_css_class("suggested-action");
-    refresh_button.set_sensitive(false);
-    discovery_group.add(&discovery_status);
-    discovery_group.add(&refresh_button);
-    nearby.add(&discovery_group);
-
-    let device_list = adw::PreferencesGroup::builder()
-        .title("Devices")
-        .description("Devices reported by the active backend appear here.")
-        .build();
-    let device_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    // Shared selection and transfer state
     let selected_device: SelectedDevice = Rc::new(RefCell::new(None));
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let recent_transfers: Rc<RefCell<Vec<backend::TransferSnapshot>>> =
@@ -644,13 +699,30 @@ fn build_ui(app: &adw::Application) {
     let file_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
     let recent_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
+    let nearby_device_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
     let send_callback: Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>> =
         Rc::new(RefCell::new(None));
+    let nearby_click: Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>> =
+        Rc::new(RefCell::new(None));
+    let selection_status = adw::ActionRow::builder()
+        .title("Selected destination")
+        .subtitle("No device selected.")
+        .build();
     let recent_group = adw::PreferencesGroup::builder()
         .title("Recent requests")
         .description("Submitted transfers and the progress reported by each backend.")
         .build();
+    let settings_backend_cards = adw::PreferencesGroup::builder()
+        .title("Backend capabilities")
+        .build();
+    let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_group = gtk::FlowBox::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .selection_mode(gtk::SelectionMode::None)
+        .row_spacing(12)
+        .column_spacing(12)
+        .build();
+    let nearby_device_flow = gtk::FlowBox::builder()
         .orientation(gtk::Orientation::Horizontal)
         .selection_mode(gtk::SelectionMode::None)
         .row_spacing(12)
@@ -668,6 +740,12 @@ fn build_ui(app: &adw::Application) {
     let send_button = make_action_row("Send to selected device");
     send_button.add_css_class("suggested-action");
     send_button.set_sensitive(false);
+    let send_state_device = selected_device.clone();
+    let send_state_files = selected_files.clone();
+    let send_state_button = send_button.clone();
+    selection_status.connect_subtitle_notify(move |_| {
+        send_state_button.set_sensitive(send_is_ready(&send_state_device, &send_state_files));
+    });
     let send_result_status = adw::ActionRow::builder()
         .title("Last request")
         .subtitle("No transfer requested.")
@@ -678,103 +756,86 @@ fn build_ui(app: &adw::Application) {
         .visible(false)
         .build();
     send_result_status.add_prefix(&send_spinner);
-    let selection_status = adw::ActionRow::builder()
-        .title("Selected destination")
-        .subtitle("No device selected.")
-        .build();
-    let destination_status = adw::ActionRow::builder()
-        .title("Destination")
-        .subtitle("No device selected.")
-        .build();
-    let destination_combo = adw::ComboRow::builder()
-        .title("Choose device")
-        .subtitle("Devices appear here as they are discovered.")
-        .build();
-    let destination_choices: Rc<RefCell<Vec<DeviceSelection>>> = Rc::new(RefCell::new(Vec::new()));
-    let destination_updating: Rc<RefCell<bool>> = Rc::new(RefCell::new(false));
-    let choices_for_combo = destination_choices.clone();
-    let updating_for_combo = destination_updating.clone();
-    let selected_for_combo = selected_device.clone();
-    let status_for_combo = selection_status.clone();
-    let devices_for_combo = known_devices.clone();
-    destination_combo.connect_selected_notify(move |combo| {
-        if *updating_for_combo.borrow() {
-            return;
-        }
-        let index = combo.selected() as usize;
-        let Some(choice) = choices_for_combo.borrow().get(index).cloned() else {
-            return;
-        };
-        let name = devices_for_combo
-            .borrow()
-            .get(&choice.device)
-            .map(|device| device.name.clone())
-            .unwrap_or_else(|| "device".to_string());
-        *selected_for_combo.borrow_mut() = Some(choice);
-        status_for_combo.set_subtitle(&format!("Selected destination: {name}"));
-    });
-    let change_destination = make_action_row("Find more devices…");
-    let stack_for_destination = stack.clone();
-    let nearby_for_destination = nearby.clone();
-    change_destination.connect_activated(move |_| {
-        stack_for_destination.set_visible_child(&nearby_for_destination);
-    });
 
-    let send_state_device = selected_device.clone();
-    let send_state_files = selected_files.clone();
-    let send_state_button = send_button.clone();
-    let devices_for_destination = known_devices.clone();
-    let destination_for_status = destination_status.clone();
-    selection_status.connect_subtitle_notify(move |_| {
-        send_state_button.set_sensitive(send_is_ready(&send_state_device, &send_state_files));
-        let name = send_state_device
-            .borrow()
-            .as_ref()
-            .and_then(|selection| {
-                devices_for_destination
-                    .borrow()
-                    .iter()
-                    .find(|(device_id, _)| **device_id == selection.device)
-                    .map(|(_, device)| device.name.clone())
-            })
-            .unwrap_or_else(|| "No device selected".to_string());
-        destination_for_status.set_subtitle(&format!("Destination: {name}"));
-    });
-    let selection_group = adw::PreferencesGroup::builder().title("Selection").build();
-    selection_group.add(&selection_status);
-    nearby.add(&device_list);
-    nearby.add(&selection_group);
-    nearby.add(&backend_limitations_card());
-    let nearby_backend_cards = adw::PreferencesGroup::builder()
-        .title("Backend capabilities")
+    // Nearby - a scanner, not a settings page
+    let nearby = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
         .build();
-    let nearby_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
-    render_backend_capabilities(
-        &nearby_backend_cards,
-        &nearby_backend_rows,
-        &backend_registry.borrow(),
+    let nearby_clamp = adw::Clamp::builder()
+        .maximum_size(760)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_top(24)
+        .margin_bottom(32)
+        .build();
+    let nearby_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(20)
+        .build();
+    let discovery_status = gtk::Label::builder()
+        .label(if backends.borrow().is_empty() {
+            "No sharing backends available."
+        } else {
+            "Scanning for nearby devices…"
+        })
+        .css_classes(["transfer-hint"])
+        .xalign(0.0)
+        .build();
+    let refresh_button = gtk::Button::builder()
+        .label("Scan again")
+        .css_classes(["suggested-action"])
+        .sensitive(false)
+        .halign(gtk::Align::Start)
+        .build();
+    nearby_content.append(
+        &gtk::Label::builder()
+            .label("Nearby devices")
+            .css_classes(["transfer-title"])
+            .xalign(0.0)
+            .build(),
     );
-    nearby.add(&nearby_backend_cards);
-    let settings_backend_cards = adw::PreferencesGroup::builder()
-        .title("Backend capabilities")
-        .build();
-    let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    nearby_content.append(&discovery_status);
+    nearby_content.append(&refresh_button);
+    nearby_content.append(&nearby_device_flow);
+    nearby_clamp.set_child(Some(&nearby_content));
+    nearby.set_child(Some(&nearby_clamp));
+    render_nearby_devices(
+        &nearby_device_flow,
+        &nearby_device_rows,
+        &known_devices.borrow(),
+        &backend_registry.borrow(),
+        &nearby_click,
+    );
+
+    let stack_for_nearby = stack.clone();
+    let selected_for_nearby = selected_device.clone();
+    *nearby_click.borrow_mut() = Some(Box::new(move |choice| {
+        *selected_for_nearby.borrow_mut() = Some(choice);
+        stack_for_nearby.set_visible_child_name("send");
+    }));
 
     let backends_for_refresh = backends.clone();
     let events_for_refresh = event_sender.clone();
     let button_for_refresh = refresh_button.clone();
     let devices_for_refresh = known_devices.clone();
-    let list_for_refresh = device_list.clone();
-    let rows_for_refresh = device_rows.clone();
     let selected_for_refresh = selected_device.clone();
-    let selection_for_refresh = selection_status.clone();
     let status_for_refresh = discovery_status.clone();
-    refresh_button.connect_activated(move |_| {
+    let nearby_flow_for_refresh = nearby_device_flow.clone();
+    let nearby_rows_for_refresh = nearby_device_rows.clone();
+    let registry_for_refresh = backend_registry.clone();
+    let nearby_cb_for_refresh = nearby_click.clone();
+    refresh_button.connect_clicked(move |_| {
         devices_for_refresh.borrow_mut().clear();
-        clear_group(&list_for_refresh, &rows_for_refresh);
         clear_selected_device(&selected_for_refresh);
-        selection_for_refresh.set_subtitle("No device selected.");
-        status_for_refresh.set_subtitle("Refreshing devices…");
+        render_nearby_devices(
+            &nearby_flow_for_refresh,
+            &nearby_rows_for_refresh,
+            &devices_for_refresh.borrow(),
+            &registry_for_refresh.borrow(),
+            &nearby_cb_for_refresh,
+        );
+        status_for_refresh.set_label("Scanning for nearby devices…");
         button_for_refresh.set_sensitive(false);
         start_backends(
             backends_for_refresh.clone(),
@@ -785,17 +846,12 @@ fn build_ui(app: &adw::Application) {
 
     let receiver = event_receiver;
     let devices_for_events = known_devices.clone();
-    let list_for_events = device_list.clone();
-    let rows_for_events = device_rows.clone();
     let selected_for_events = selected_device.clone();
-    let selection_for_events = selection_status.clone();
     let status_for_events = discovery_status.clone();
     let registry_for_events = backend_registry.clone();
-    let combo_for_events = destination_combo.clone();
-    let choices_for_events = destination_choices.clone();
-    let updating_for_events = destination_updating.clone();
-    let nearby_cards_for_events = nearby_backend_cards.clone();
-    let nearby_rows_for_events = nearby_backend_rows.clone();
+    let nearby_flow_for_events = nearby_device_flow.clone();
+    let nearby_rows_for_events = nearby_device_rows.clone();
+    let nearby_cb_for_events = nearby_click.clone();
     let settings_cards_for_events = settings_backend_cards.clone();
     let settings_rows_for_events = settings_backend_rows.clone();
     let progress_for_events = progress_row.clone();
@@ -807,6 +863,7 @@ fn build_ui(app: &adw::Application) {
     let send_rows_for_events = send_device_rows.clone();
     let files_for_events = selected_files.clone();
     let send_cb_for_events = send_callback.clone();
+
     glib::timeout_add_local(Duration::from_millis(50), move || {
         loop {
             let event = match receiver.try_recv() {
@@ -818,81 +875,66 @@ fn build_ui(app: &adw::Application) {
             match event {
                 backend::BackendEvent::StateChanged(state) => match state {
                     backend::BackendState::Starting => {
-                        status_for_events.set_subtitle("Connecting to the sharing backend…");
+                        status_for_events.set_label("Scanning…");
                     }
                     backend::BackendState::Running => {
                         let count = devices_for_events.borrow().len();
-                        if count == 0 {
-                            status_for_events.set_subtitle(
-                                "The backend is available, but it has no known devices yet.",
-                            );
+                        status_for_events.set_label(&if count == 0 {
+                            "No devices yet — keep nearby devices visible.".into()
                         } else {
-                            status_for_events.set_subtitle(&format!(
-                                "Found {count} device{}.",
-                                if count == 1 { "" } else { "s" }
-                            ));
-                        }
+                            format!("{count} device{} found", if count == 1 { "" } else { "s" })
+                        });
                     }
                     backend::BackendState::Unavailable { .. }
                     | backend::BackendState::Failed { .. } => {
                         devices_for_events.borrow_mut().clear();
                         clear_selected_device(&selected_for_events);
-                        render_device_list(
-                            &list_for_events,
-                            &rows_for_events,
+                        redraw_device_views(
                             &devices_for_events.borrow(),
-                            &selected_for_events,
-                            &selection_for_events,
                             &registry_for_events.borrow(),
+                            &nearby_flow_for_events,
+                            &nearby_rows_for_events,
+                            &nearby_cb_for_events,
+                            &send_devices_for_events,
+                            &send_rows_for_events,
+                            &files_for_events,
+                            &transfers_for_events.borrow(),
+                            &send_cb_for_events,
                         );
-                        status_for_events.set_subtitle(
-                            "Valent is unavailable. Start Valent to restore discovery; Viloja will retry when it appears.",
-                        );
+                        status_for_events.set_label("Backend unavailable — retrying");
                         diagnostics::record(
                             DiagnosticLevel::Error,
                             DiagnosticEvent::BackendUnavailable,
                         );
                     }
                     backend::BackendState::Stopped => {
-                        status_for_events.set_subtitle("Device discovery is stopped.");
+                        status_for_events.set_label("Discovery stopped");
                     }
                     backend::BackendState::Stopping => {
-                        status_for_events.set_subtitle("Stopping device discovery…");
+                        status_for_events.set_label("Stopping discovery…");
                     }
                 },
-                backend::BackendEvent::DeviceDiscovered(device) => {
+                backend::BackendEvent::DeviceDiscovered(device)
+                | backend::BackendEvent::DeviceUpdated(device) => {
                     devices_for_events
                         .borrow_mut()
                         .insert(device.id.clone(), device);
                     let devices = devices_for_events.borrow();
-                    let count = devices.len();
-                    render_device_list(
-                        &list_for_events,
-                        &rows_for_events,
-                        &devices,
-                        &selected_for_events,
-                        &selection_for_events,
-                        &registry_for_events.borrow(),
-                    );
-                    refresh_destination_choices(
+                    redraw_device_views(
                         &devices,
                         &registry_for_events.borrow(),
-                        &combo_for_events,
-                        &choices_for_events,
-                        &selected_for_events,
-                        &updating_for_events,
-                    );
-                    render_send_devices(
+                        &nearby_flow_for_events,
+                        &nearby_rows_for_events,
+                        &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
-                        &devices_for_events.borrow(),
-                        &registry_for_events.borrow(),
                         &files_for_events,
                         &transfers_for_events.borrow(),
                         &send_cb_for_events,
                     );
-                    status_for_events.set_subtitle(&format!(
-                        "Found {count} device{}.",
+                    let count = devices.len();
+                    status_for_events.set_label(&format!(
+                        "{count} device{} found",
                         if count == 1 { "" } else { "s" }
                     ));
                     diagnostics::record(
@@ -902,91 +944,41 @@ fn build_ui(app: &adw::Application) {
                         },
                     );
                 }
-                backend::BackendEvent::DeviceUpdated(device) => {
-                    devices_for_events
-                        .borrow_mut()
-                        .insert(device.id.clone(), device);
-                    let devices = devices_for_events.borrow();
-                    render_device_list(
-                        &list_for_events,
-                        &rows_for_events,
-                        &devices,
-                        &selected_for_events,
-                        &selection_for_events,
-                        &registry_for_events.borrow(),
-                    );
-                    refresh_destination_choices(
-                        &devices,
-                        &registry_for_events.borrow(),
-                        &combo_for_events,
-                        &choices_for_events,
-                        &selected_for_events,
-                        &updating_for_events,
-                    );
-                    render_send_devices(
-                        &send_devices_for_events,
-                        &send_rows_for_events,
-                        &devices_for_events.borrow(),
-                        &registry_for_events.borrow(),
-                        &files_for_events,
-                        &transfers_for_events.borrow(),
-                        &send_cb_for_events,
-                    );
-                }
                 backend::BackendEvent::DeviceLost(device_id) => {
                     devices_for_events.borrow_mut().remove(&device_id);
-                    let devices = devices_for_events.borrow();
-                    render_device_list(
-                        &list_for_events,
-                        &rows_for_events,
-                        &devices,
-                        &selected_for_events,
-                        &selection_for_events,
-                        &registry_for_events.borrow(),
-                    );
-                    refresh_destination_choices(
-                        &devices,
-                        &registry_for_events.borrow(),
-                        &combo_for_events,
-                        &choices_for_events,
-                        &selected_for_events,
-                        &updating_for_events,
-                    );
-                    render_send_devices(
-                        &send_devices_for_events,
-                        &send_rows_for_events,
+                    redraw_device_views(
                         &devices_for_events.borrow(),
                         &registry_for_events.borrow(),
+                        &nearby_flow_for_events,
+                        &nearby_rows_for_events,
+                        &nearby_cb_for_events,
+                        &send_devices_for_events,
+                        &send_rows_for_events,
                         &files_for_events,
                         &transfers_for_events.borrow(),
                         &send_cb_for_events,
                     );
+                    let count = devices_for_events.borrow().len();
+                    status_for_events.set_label(&format!(
+                        "{count} device{} found",
+                        if count == 1 { "" } else { "s" }
+                    ));
                 }
                 backend::BackendEvent::BackendSnapshotChanged(snapshot) => {
                     registry_for_events.borrow_mut().register(snapshot);
-                    render_backend_capabilities(
-                        &nearby_cards_for_events,
-                        &nearby_rows_for_events,
-                        &registry_for_events.borrow(),
-                    );
                     render_backend_capabilities(
                         &settings_cards_for_events,
                         &settings_rows_for_events,
                         &registry_for_events.borrow(),
                     );
-                    refresh_destination_choices(
+                    redraw_device_views(
                         &devices_for_events.borrow(),
                         &registry_for_events.borrow(),
-                        &combo_for_events,
-                        &choices_for_events,
-                        &selected_for_events,
-                        &updating_for_events,
-                    );
-                    render_send_devices(
+                        &nearby_flow_for_events,
+                        &nearby_rows_for_events,
+                        &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
-                        &devices_for_events.borrow(),
-                        &registry_for_events.borrow(),
                         &files_for_events,
                         &transfers_for_events.borrow(),
                         &send_cb_for_events,
@@ -1008,11 +1000,14 @@ fn build_ui(app: &adw::Application) {
                         &recent_rows_for_events,
                         &transfers_for_events.borrow(),
                     );
-                    render_send_devices(
-                        &send_devices_for_events,
-                        &send_rows_for_events,
+                    redraw_device_views(
                         &devices_for_events.borrow(),
                         &registry_for_events.borrow(),
+                        &nearby_flow_for_events,
+                        &nearby_rows_for_events,
+                        &nearby_cb_for_events,
+                        &send_devices_for_events,
+                        &send_rows_for_events,
                         &files_for_events,
                         &transfers_for_events.borrow(),
                         &send_cb_for_events,
@@ -1022,18 +1017,6 @@ fn build_ui(app: &adw::Application) {
         }
         glib::ControlFlow::Continue
     });
-
-    {
-        let devices = known_devices.borrow();
-        refresh_destination_choices(
-            &devices,
-            &backend_registry.borrow(),
-            &destination_combo,
-            &destination_choices,
-            &selected_device,
-            &destination_updating,
-        );
-    }
 
     let backends_for_close = backends.clone();
     window.connect_close_request(move |_| {
