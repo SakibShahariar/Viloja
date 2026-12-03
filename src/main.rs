@@ -922,8 +922,13 @@ fn build_ui(app: &adw::Application) {
 
     let stack_for_nearby = stack.clone();
     let selected_for_nearby = selected_device.clone();
+    let status_for_nearby = selection_status.clone();
+    let devices_for_nearby = known_devices.clone();
     *nearby_click.borrow_mut() = Some(Box::new(move |choice| {
-        *selected_for_nearby.borrow_mut() = Some(choice);
+        *selected_for_nearby.borrow_mut() = Some(choice.clone());
+        if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
+            status_for_nearby.set_subtitle(&format!("Selected destination: {}", device.name));
+        }
         stack_for_nearby.set_visible_child_name("send");
     }));
 
@@ -1224,15 +1229,11 @@ fn build_ui(app: &adw::Application) {
 
     let transfer_card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+        .spacing(10)
         .css_classes(["transfer-card"])
         .build();
+    transfer_card.append(&selection_status);
     transfer_card.append(&send_button);
-    let cancel_button = gtk::Button::builder()
-        .label("Cancel transfer")
-        .sensitive(false)
-        .build();
-    transfer_card.append(&cancel_button);
     transfer_card.append(&send_result_status);
     transfer_card.append(&progress_row);
     content.append(&transfer_card);
@@ -1571,8 +1572,17 @@ fn build_ui(app: &adw::Application) {
     };
 
     *send_callback.borrow_mut() = Some(Box::new({
-        let do_send = do_send.clone();
-        move |selection| do_send(selection)
+        let selected = selected_device.clone();
+        let status = selection_status.clone();
+        let devices = known_devices.clone();
+        move |selection| {
+            *selected.borrow_mut() = Some(selection.clone());
+            if let Some(device) = devices.borrow().get(&selection.device) {
+                status.set_subtitle(&format!("Selected destination: {}", device.name));
+            } else {
+                status.set_subtitle("Selected destination is no longer available.");
+            }
+        }
     }));
 
     let device_for_button = selected_device.clone();
