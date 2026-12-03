@@ -70,7 +70,7 @@ fn install_transfer_styles(window: &adw::ApplicationWindow) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
         ".transfer-drop { min-height: 156px; border-radius: 14px; border: 1px dashed alpha(currentColor, 0.28); background-color: alpha(currentColor, 0.035); } \
-         .transfer-drop:hover { background-color: alpha(currentColor, 0.075); border-color: alpha(@accent_color, 0.7); } \
+         .transfer-drop:hover { background-color: alpha(currentColor, 0.075); border-color: alpha(currentColor, 0.7); } \
          .transfer-card { border-radius: 12px; padding: 14px; background-color: alpha(currentColor, 0.055); } \
          .device-card { min-width: 220px; min-height: 82px; padding: 12px; border-radius: 12px; text-align: left; } \
          .device-card:hover { background-color: alpha(currentColor, 0.08); } \
@@ -198,7 +198,7 @@ fn render_transfer_activity(
         let progress = transfer.progress_percent()
             .map(|percent| format!(" · {percent}%"))
             .unwrap_or_default();
-        let direction = match transfer.direction {
+        let direction = match &transfer.direction {
             backend::TransferDirection::Outgoing => "Sent to",
             backend::TransferDirection::Incoming => "Received from",
         };
@@ -206,7 +206,7 @@ fn render_transfer_activity(
             .title(&transfer.device.name)
             .subtitle(&format!("{direction} device · {state}{progress}"))
             .build();
-        let icon = match transfer.state {
+        let icon = match &transfer.state {
             backend::TransferState::Completed => "emblem-ok-symbolic",
             backend::TransferState::Failed { .. } | backend::TransferState::Rejected => "dialog-warning-symbolic",
             backend::TransferState::Cancelled => "process-stop-symbolic",
