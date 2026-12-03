@@ -199,6 +199,38 @@ fn device_type_label(device_type: backend::DeviceType) -> &'static str {
     }
 }
 
+fn device_icon_name(device_type: backend::DeviceType) -> &'static str {
+    match device_type {
+        backend::DeviceType::Phone => "phone-symbolic",
+        backend::DeviceType::Tablet => "computer-tablet-symbolic",
+        backend::DeviceType::Computer => "computer-symbolic",
+        backend::DeviceType::Unknown => "computer-symbolic",
+    }
+}
+
+fn page_heading(title: &str, description: &str) -> gtk::Box {
+    let heading = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    heading.append(
+        &gtk::Label::builder()
+            .label(title)
+            .css_classes(["transfer-title"])
+            .xalign(0.0)
+            .build(),
+    );
+    heading.append(
+        &gtk::Label::builder()
+            .label(description)
+            .css_classes(["page-description"])
+            .xalign(0.0)
+            .wrap(true)
+            .build(),
+    );
+    heading
+}
+
 fn format_size(bytes: u64) -> String {
     const KIB: u64 = 1024;
     const MIB: u64 = KIB * 1024;
@@ -261,22 +293,40 @@ fn render_nearby_devices(
         let backend_name = backend_display_name(registry, &device.backend);
         let card = gtk::Button::builder().css_classes(["device-card"]).build();
         let inner = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .valign(gtk::Align::Center)
             .build();
         inner.append(
+            &gtk::Image::builder()
+                .icon_name(device_icon_name(device.device_type))
+                .pixel_size(30)
+                .css_classes(["device-icon"])
+                .build(),
+        );
+        let details = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .hexpand(true)
+            .build();
+        details.append(
             &gtk::Label::builder()
                 .label(&device.name)
-                .css_classes(["transfer-title"])
+                .css_classes(["device-name"])
                 .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
                 .build(),
         );
-        inner.append(
+        details.append(
             &gtk::Label::builder()
                 .label(&format!("{backend_name} · {}", connection_label(&device)))
-                .css_classes(["transfer-hint"])
+                .css_classes(["device-meta"])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
                 .build(),
         );
+        inner.append(&details);
+        inner.append(&gtk::Image::from_icon_name("go-next-symbolic"));
         card.set_child(Some(&inner));
         let selection = DeviceSelection {
             backend: device.backend.clone(),
@@ -331,28 +381,40 @@ fn render_send_devices(
             .sensitive(!files.borrow().is_empty())
             .build();
         let inner = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .valign(gtk::Align::Center)
             .build();
         inner.append(
+            &gtk::Image::builder()
+                .icon_name(device_icon_name(device.device_type))
+                .pixel_size(28)
+                .css_classes(["device-icon"])
+                .build(),
+        );
+        let details = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .hexpand(true)
+            .build();
+        details.append(
             &gtk::Label::builder()
                 .label(&device.name)
-                .css_classes(["transfer-title"])
+                .css_classes(["device-name"])
                 .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
                 .build(),
         );
-        inner.append(
+        details.append(
             &gtk::Label::builder()
-                .label(&backend_name)
-                .css_classes(["dim-label"])
+                .label(&format!("{backend_name} · {state}"))
+                .css_classes(["device-meta"])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
                 .build(),
         );
-        inner.append(
-            &gtk::Label::builder()
-                .label(&state)
-                .css_classes(["transfer-hint"])
-                .build(),
-        );
+        inner.append(&details);
+        inner.append(&gtk::Image::from_icon_name("go-next-symbolic"));
         card.set_child(Some(&inner));
 
         let selection = DeviceSelection {
@@ -793,13 +855,10 @@ fn build_ui(app: &adw::Application) {
         .sensitive(false)
         .halign(gtk::Align::Start)
         .build();
-    nearby_content.append(
-        &gtk::Label::builder()
-            .label("Nearby devices")
-            .css_classes(["transfer-title"])
-            .xalign(0.0)
-            .build(),
-    );
+    nearby_content.append(&page_heading(
+        "Nearby devices",
+        "Choose a device to start sharing. Keep both devices nearby and visible.",
+    ));
     nearby_content.append(&discovery_status);
     nearby_content.append(&refresh_button);
     nearby_content.append(&nearby_device_flow);
@@ -1057,20 +1116,10 @@ fn build_ui(app: &adw::Application) {
         .spacing(20)
         .build();
 
-    content.append(
-        &gtk::Label::builder()
-            .label("Send files")
-            .css_classes(["transfer-title"])
-            .xalign(0.0)
-            .build(),
-    );
-    content.append(
-        &gtk::Label::builder()
-            .label("Choose files, then tap a device to send them.")
-            .css_classes(["transfer-hint"])
-            .xalign(0.0)
-            .build(),
-    );
+    content.append(&page_heading(
+        "Send files",
+        "Select one or more files, then choose a nearby destination.",
+    ));
 
     let choose_button = gtk::Button::builder()
         .css_classes(["transfer-drop"])
@@ -1111,8 +1160,8 @@ fn build_ui(app: &adw::Application) {
 
     content.append(
         &gtk::Label::builder()
-            .label("Nearby devices")
-            .css_classes(["transfer-title"])
+            .label("Choose a destination")
+            .css_classes(["section-title"])
             .xalign(0.0)
             .build(),
     );
