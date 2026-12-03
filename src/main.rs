@@ -69,12 +69,17 @@ type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
 fn install_transfer_styles(window: &adw::ApplicationWindow) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
-        ".transfer-drop { min-height: 150px; border-radius: 16px; border: 2px dashed alpha(currentColor, 0.25); } \
-         .transfer-drop:hover { background-color: alpha(currentColor, 0.06); } \
-         .transfer-card, .device-card { border-radius: 12px; padding: 12px; background-color: alpha(currentColor, 0.05); } \
-         .device-card { min-width: 190px; min-height: 86px; } \
-         .transfer-title { font-weight: bold; font-size: 20px; } \
-         .transfer-hint { opacity: 0.7; }",
+        ".transfer-drop { min-height: 156px; border-radius: 14px; border: 1px dashed alpha(currentColor, 0.28); background-color: alpha(currentColor, 0.035); } \
+         .transfer-drop:hover { background-color: alpha(currentColor, 0.075); border-color: alpha(@accent_color, 0.7); } \
+         .transfer-card { border-radius: 12px; padding: 14px; background-color: alpha(currentColor, 0.055); } \
+         .device-card { min-width: 220px; min-height: 82px; padding: 12px; border-radius: 12px; text-align: left; } \
+         .device-card:hover { background-color: alpha(currentColor, 0.08); } \
+         .device-icon { color: @accent_color; } \
+         .device-name { font-weight: 700; font-size: 14px; } \
+         .device-meta { opacity: 0.72; font-size: 12px; } \
+         .transfer-title { font-weight: 700; font-size: 22px; } \
+         .section-title { font-weight: 700; font-size: 16px; } \
+         .page-description, .transfer-hint { opacity: 0.72; }",
     );
     gtk::style_context_add_provider_for_display(
         &gtk::prelude::WidgetExt::display(window),
