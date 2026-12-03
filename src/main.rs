@@ -1473,8 +1473,10 @@ fn build_ui(app: &adw::Application) {
         let transfers = recent_transfers.clone();
         let recent_group = recent_group.clone();
         let recent_rows = recent_rows.clone();
-        let known_devices = known_devices.clone();
+        let activity_group = transfer_activity_group.clone();
+        let activity_rows = transfer_activity_rows.clone();
         let selected_device = selected_device.clone();
+        let known_devices = known_devices.clone();
         Rc::new(move |selection: DeviceSelection| {
             let files_for_request = files.borrow().clone();
             if files_for_request.is_empty() {
@@ -1507,6 +1509,8 @@ fn build_ui(app: &adw::Application) {
             let transfers = transfers.clone();
             let recent_group = recent_group.clone();
             let recent_rows = recent_rows.clone();
+            let activity_group = activity_group.clone();
+            let activity_rows = activity_rows.clone();
             let known_devices = known_devices.clone();
             glib::MainContext::default().spawn_local(async move {
                 let adapter = backends.borrow_mut()[index].take();
@@ -1554,8 +1558,8 @@ fn build_ui(app: &adw::Application) {
                                 &transfers.borrow(),
                             );
                             render_transfer_activity(
-                                &transfer_activity_group,
-                                &transfer_activity_rows,
+                                &activity_group,
+                                &activity_rows,
                                 &transfers.borrow(),
                             );
                         }
