@@ -175,6 +175,49 @@ fn render_recent_transfers(
     }
 }
 
+fn render_transfer_activity(
+    group: &adw::PreferencesGroup,
+    rows: &GroupRows,
+    transfers: &[backend::TransferSnapshot],
+) {
+    clear_group(group, rows);
+    if transfers.is_empty() {
+        add_row(
+            group,
+            rows,
+            &adw::ActionRow::builder()
+                .title("Nothing transferred yet")
+                .subtitle("Requests and backend-reported updates will appear here.")
+                .build(),
+        );
+        return;
+    }
+
+    for transfer in transfers {
+        let state = transfer_state_label(&transfer.state);
+        let progress = transfer.progress_percent()
+            .map(|percent| format!(" · {percent}%"))
+            .unwrap_or_default();
+        let direction = match transfer.direction {
+            backend::TransferDirection::Outgoing => "Sent to",
+            backend::TransferDirection::Incoming => "Received from",
+        };
+        let row = adw::ActionRow::builder()
+            .title(&transfer.device.name)
+            .subtitle(&format!("{direction} device · {state}{progress}"))
+            .build();
+        let icon = match transfer.state {
+            backend::TransferState::Completed => "emblem-ok-symbolic",
+            backend::TransferState::Failed { .. } | backend::TransferState::Rejected => "dialog-warning-symbolic",
+            backend::TransferState::Cancelled => "process-stop-symbolic",
+            backend::TransferState::InProgress => "content-loading-symbolic",
+            _ => "document-send-symbolic",
+        };
+        row.add_prefix(&gtk::Image::from_icon_name(icon));
+        add_row(group, rows, &row);
+    }
+}
+
 fn clear_flow(flow: &gtk::FlowBox, rows: &FlowRows) {
     for widget in rows.borrow_mut().drain(..) {
         flow.remove(&widget);
@@ -779,6 +822,11 @@ fn build_ui(app: &adw::Application) {
         .title("Recent requests")
         .description("Submitted transfers and the progress reported by each backend.")
         .build();
+    let transfer_activity_group = adw::PreferencesGroup::builder()
+        .title("Transfer activity")
+        .description("Updates reported by active backends. Submission does not guarantee delivery.")
+        .build();
+    let transfer_activity_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let settings_backend_cards = adw::PreferencesGroup::builder()
         .title("Backend capabilities")
         .build();
@@ -923,6 +971,8 @@ fn build_ui(app: &adw::Application) {
     let transfers_for_events = recent_transfers.clone();
     let recent_group_for_events = recent_group.clone();
     let recent_rows_for_events = recent_rows.clone();
+    let activity_group_for_events = transfer_activity_group.clone();
+    let activity_rows_for_events = transfer_activity_rows.clone();
     let send_devices_for_events = send_device_group.clone();
     let send_rows_for_events = send_device_rows.clone();
     let files_for_events = selected_files.clone();
@@ -1064,6 +1114,11 @@ fn build_ui(app: &adw::Application) {
                         &recent_rows_for_events,
                         &transfers_for_events.borrow(),
                     );
+                    render_transfer_activity(
+                        &activity_group_for_events,
+                        &activity_rows_for_events,
+                        &transfers_for_events.borrow(),
+                    );
                     redraw_device_views(
                         &devices_for_events.borrow(),
                         &registry_for_events.borrow(),
@@ -1188,20 +1243,25 @@ fn build_ui(app: &adw::Application) {
     stack.add_titled(&send, Some("send"), "Send files");
 
     // Transfers
-    let transfers = make_page("Transfers", "Outgoing and incoming transfer activity.");
-    transfers.add(&empty_state_group(
-        "view-list-symbolic",
-        "No transfers to show",
-        "Viloja does not yet receive transfer events from the backend. Confirm delivery on the receiving device.",
+    let transfers = make_page("Transfers", "Live transfer activity reported by your sharing backends.");
+    render_transfer_activity(
+        &transfer_activity_group,
+        &transfer_activity_rows,
+        &recent_transfers.borrow(),
+    );
+    transfers.add(&transfer_activity_group);
+    transfers.add(&make_card(
+        "About transfer status",
+        "A submitted request is not proof of delivery. Progress and completion appear only when a backend reports those events.",
     ));
     stack.add_titled(&transfers, Some("transfers"), "Transfers");
 
     // History
-    let history = make_page("History", "Completed and failed transfers.");
+    let history = make_page("History", "A record of completed and failed transfers.");
     history.add(&empty_state_group(
         "folder-open-symbolic",
-        "No history yet",
-        "Transfer history will appear here when the backend exposes transfer outcomes.",
+        "History is not available yet",
+        "Viloja does not persist transfer history yet. This page will become useful when local history storage is implemented.",
     ));
     stack.add_titled(&history, Some("history"), "History");
 
@@ -1490,6 +1550,11 @@ fn build_ui(app: &adw::Application) {
                             render_recent_transfers(
                                 &recent_group,
                                 &recent_rows,
+                                &transfers.borrow(),
+                            );
+                            render_transfer_activity(
+                                &transfer_activity_group,
+                                &transfer_activity_rows,
                                 &transfers.borrow(),
                             );
                         }
