@@ -69,17 +69,21 @@ type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
 fn install_transfer_styles(window: &adw::ApplicationWindow) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
-        ".transfer-drop { min-height: 156px; border-radius: 14px; border: 1px dashed alpha(currentColor, 0.28); background-color: alpha(currentColor, 0.035); } \
-         .transfer-drop:hover { background-color: alpha(currentColor, 0.075); border-color: alpha(currentColor, 0.7); } \
-         .transfer-card { border-radius: 12px; padding: 14px; background-color: alpha(currentColor, 0.055); } \
-         .device-card { min-width: 220px; min-height: 82px; padding: 12px; border-radius: 12px; text-align: left; } \
-         .device-card:hover { background-color: alpha(currentColor, 0.08); } \
+        ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
+         .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
+         .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); } \
+         .device-card { min-width: 230px; min-height: 92px; padding: 14px; border-radius: 14px; text-align: left; } \
+         .device-card:hover { background-color: alpha(@accent_bg_color, 0.18); } \
          .device-icon { color: @accent_color; } \
          .device-name { font-weight: 700; font-size: 14px; } \
          .device-meta { opacity: 0.72; font-size: 12px; } \
-         .transfer-title { font-weight: 700; font-size: 22px; } \
+         .transfer-title { font-weight: 750; font-size: 26px; letter-spacing: -0.5px; } \
          .section-title { font-weight: 700; font-size: 16px; } \
-         .page-description, .transfer-hint { opacity: 0.72; }",
+         .page-description, .transfer-hint { opacity: 0.72; } \
+         .app-navigation { min-width: 184px; padding: 12px 10px; background: alpha(currentColor, 0.025); border-right: 1px solid alpha(currentColor, 0.10); } \
+         .app-navigation button { min-height: 42px; padding: 0 12px; border-radius: 10px; text-align: left; } \
+         .app-navigation button:checked { background: alpha(@accent_bg_color, 0.28); color: @accent_fg_color; font-weight: 650; } \
+         .page-eyebrow { color: @accent_color; font-size: 11px; font-weight: 750; letter-spacing: 1px; }",
     );
     gtk::style_context_add_provider_for_display(
         &gtk::prelude::WidgetExt::display(window),
@@ -256,6 +260,13 @@ fn page_heading(title: &str, description: &str) -> gtk::Box {
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
         .build();
+    heading.append(
+        &gtk::Label::builder()
+            .label("VILOJA")
+            .css_classes(["page-eyebrow"])
+            .xalign(0.0)
+            .build(),
+    );
     heading.append(
         &gtk::Label::builder()
             .label(title)
@@ -1266,23 +1277,26 @@ fn build_ui(app: &adw::Application) {
     ));
     stack.add_titled(&history, Some("history"), "History");
 
-    // Settings
-    let settings = make_page("Settings", "Backend information and diagnostics.");
+    // Settings: only expose controls that exist and are wired to real state.
+    let settings = make_page("Settings", "Backend status, diagnostics, and application information.");
     settings.add(&backend_limitations_details());
-    settings.add(&settings_backend_cards);
-    settings.add(&make_card(
-        "Upcoming settings",
-        "Receiving, download location, privacy controls, and transfer history need real backend support.",
-    ));
+
+    let backend_group = adw::PreferencesGroup::builder()
+        .title("Sharing backends")
+        .description("Availability and capabilities reported by each installed adapter.")
+        .build();
+    backend_group.add(&settings_backend_cards);
+    settings.add(&backend_group);
 
     let diagnostics_group = adw::PreferencesGroup::builder()
         .title("Diagnostics")
         .description(
-            "Diagnostic entries use fixed event names and numeric counts only. Device names, addresses, tokens, paths, and raw backend error strings are never added to this log.",
+            "Entries use fixed event names and numeric counts only. Device names, addresses, tokens, paths, and raw backend errors are excluded.",
         )
         .build();
     let verbosity = adw::ComboRow::builder()
         .title("Log verbosity")
+        .subtitle("Choose how much diagnostic information Viloja records.")
         .model(&gtk::StringList::new(&[
             "Errors only",
             "Normal",
@@ -1326,25 +1340,62 @@ fn build_ui(app: &adw::Application) {
     });
     diagnostics_group.add(&clear_diagnostics);
     settings.add(&diagnostics_group);
+
+    let about_group = adw::PreferencesGroup::builder()
+        .title("About Viloja")
+        .description("A native GNOME application for nearby-device discovery and wireless file sharing.")
+        .build();
+    about_group.add(&adw::ActionRow::builder()
+        .title("Version")
+        .subtitle(env!("CARGO_PKG_VERSION"))
+        .build());
+    about_group.add(&adw::ActionRow::builder()
+        .title("License")
+        .subtitle("GNU General Public License v3.0 or later")
+        .build());
+    about_group.add(&adw::ActionRow::builder()
+        .title("Project")
+        .subtitle("github.com/SakibShahariar/Viloja")
+        .build());
+    settings.add(&about_group);
     stack.add_titled(&settings, Some("settings"), "Settings");
     stack.set_visible_child_name("send");
 
-    // Text-only tab bar. AdwViewSwitcher renders a placeholder image for pages
-    // without icon names, so a linked set of toggle buttons gives clean labels
-    // without requiring a newer libadwaita than the CI image provides.
-    let tabs = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
+    // Persistent left navigation gives the five destinations a clear,
+    // stable home and leaves the header bar uncluttered.
+    let navigation = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .css_classes(["app-navigation"])
         .build();
-    tabs.add_css_class("linked");
-    let mut tab_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
-    for (name, label) in [
-        ("nearby", "Nearby"),
-        ("send", "Send files"),
-        ("transfers", "Transfers"),
-        ("history", "History"),
-        ("settings", "Settings"),
+    navigation.append(&gtk::Label::builder()
+        .label("WORKSPACE")
+        .xalign(0.0)
+        .css_classes(["page-eyebrow"])
+        .margin_start(10)
+        .margin_top(10)
+        .margin_bottom(8)
+        .build());
+
+    let mut navigation_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
+    for (name, label, icon_name) in [
+        ("nearby", "Nearby", "network-workgroup-symbolic"),
+        ("send", "Send files", "document-send-symbolic"),
+        ("transfers", "Transfers", "document-open-recent-symbolic"),
+        ("history", "History", "view-history-symbolic"),
+        ("settings", "Settings", "emblem-system-symbolic"),
     ] {
-        let button = gtk::ToggleButton::builder().label(label).build();
+        let button = gtk::ToggleButton::builder()
+            .halign(gtk::Align::Fill)
+            .hexpand(true)
+            .build();
+        let row = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .build();
+        row.append(&gtk::Image::from_icon_name(icon_name));
+        row.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+        button.set_child(Some(&row));
         let stack_for_button = stack.clone();
         let page_name = name.to_string();
         button.connect_toggled(move |button| {
@@ -1354,10 +1405,11 @@ fn build_ui(app: &adw::Application) {
                 }
             }
         });
-        tabs.append(&button);
-        tab_buttons.push((name.to_string(), button));
+        navigation.append(&button);
+        navigation_buttons.push((name.to_string(), button));
     }
-    let buttons_for_sync = tab_buttons.clone();
+
+    let buttons_for_sync = navigation_buttons.clone();
     stack.connect_visible_child_notify(move |stack| {
         let current = stack.visible_child_name().map(|name| name.to_string());
         for (name, button) in &buttons_for_sync {
@@ -1365,28 +1417,27 @@ fn build_ui(app: &adw::Application) {
             if button.is_active() != should_be_active {
                 button.set_active(should_be_active);
             }
-            // The theme renders suggested-action with the primary color, which
-            // gives the selected tab the same emphasis as a primary button.
-            if should_be_active {
-                button.add_css_class("suggested-action");
-            } else {
-                button.remove_css_class("suggested-action");
-            }
         }
     });
-    let initial_tab = stack.visible_child_name().map(|name| name.to_string());
-    for (name, button) in &tab_buttons {
-        let active = initial_tab.as_deref() == Some(name.as_str());
-        button.set_active(active);
-        if active {
-            button.add_css_class("suggested-action");
-        }
+    let initial_page = stack.visible_child_name().map(|name| name.to_string());
+    for (name, button) in &navigation_buttons {
+        button.set_active(initial_page.as_deref() == Some(name.as_str()));
     }
-    header.set_title_widget(Some(&tabs));
+
+    let workspace = gtk::Paned::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .wide_handle(true)
+        .position(196)
+        .shrink_start_child(false)
+        .shrink_end_child(true)
+        .build();
+    workspace.set_start_child(Some(&navigation));
+    workspace.set_end_child(Some(&stack));
+    workspace.set_resize_start_child(false);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
+    toolbar.set_content(Some(&workspace));
     window.set_content(Some(&toolbar));
 
     let chooser_window = window.clone();
