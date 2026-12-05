@@ -84,6 +84,18 @@ Explain backend limitations plainly. Do not add toggles or selectors that are no
 5. **History + Settings:** implement only the portions backed by real data/settings; otherwise provide honest explanatory empty states.
 6. **Validation:** run formatting, `cargo check`, tests, and CI. Inspect the real app at multiple window sizes and with scanning, empty, error, selected-device, and transfer states.
 
+## Current implementation status
+
+The first workspace redesign pass is committed on `main`:
+
+- Replaced the linked top-row tabs with a persistent icon-and-label left navigation for the five existing destinations.
+- Made Nearby the initial page.
+- Established a stronger shared page heading hierarchy and refined the drop target, device cards, and navigation styling.
+- Reorganized Settings into backend status/capabilities, diagnostics, and About sections. Unsupported receiving, download-location, and privacy controls are intentionally not represented as functional preferences.
+- Kept the existing backend capability reporting and submitted-only transfer semantics unchanged.
+
+This is a source-level implementation pass, not a completed visual sign-off. The app has not yet been inspected in a live GNOME session at narrow and laptop widths. Transfers and History retain their honest prototype/empty states, and real persisted general preferences remain future work.
+
 ## Acceptance checklist
 
 - [ ] All five existing pages use one coherent visual language.
