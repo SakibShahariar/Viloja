@@ -839,7 +839,8 @@ fn build_ui(app: &adw::Application) {
         .build();
     let transfer_activity_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let settings_backend_cards = adw::PreferencesGroup::builder()
-        .title("Backend capabilities")
+        .title("Sharing backends")
+        .description("Availability and capabilities reported by each installed adapter.")
         .build();
     let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_group = gtk::FlowBox::builder()
@@ -1281,12 +1282,7 @@ fn build_ui(app: &adw::Application) {
     let settings = make_page("Settings", "Backend status, diagnostics, and application information.");
     settings.add(&backend_limitations_details());
 
-    let backend_group = adw::PreferencesGroup::builder()
-        .title("Sharing backends")
-        .description("Availability and capabilities reported by each installed adapter.")
-        .build();
-    backend_group.add(&settings_backend_cards);
-    settings.add(&backend_group);
+    settings.add(&settings_backend_cards);
 
     let diagnostics_group = adw::PreferencesGroup::builder()
         .title("Diagnostics")
@@ -1359,7 +1355,7 @@ fn build_ui(app: &adw::Application) {
         .build());
     settings.add(&about_group);
     stack.add_titled(&settings, Some("settings"), "Settings");
-    stack.set_visible_child_name("send");
+    stack.set_visible_child_name("nearby");
 
     // Persistent left navigation gives the five destinations a clear,
     // stable home and leaves the header bar uncluttered.
