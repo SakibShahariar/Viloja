@@ -199,7 +199,8 @@ fn render_transfer_activity(
 
     for transfer in transfers {
         let state = transfer_state_label(&transfer.state);
-        let progress = transfer.progress_percent()
+        let progress = transfer
+            .progress_percent()
             .map(|percent| format!(" · {percent}%"))
             .unwrap_or_default();
         let direction = match &transfer.direction {
@@ -212,12 +213,81 @@ fn render_transfer_activity(
             .build();
         let icon = match &transfer.state {
             backend::TransferState::Completed => "emblem-ok-symbolic",
-            backend::TransferState::Failed { .. } | backend::TransferState::Rejected => "dialog-warning-symbolic",
+            backend::TransferState::Failed { .. } | backend::TransferState::Rejected => {
+                "dialog-warning-symbolic"
+            }
             backend::TransferState::Cancelled => "process-stop-symbolic",
             backend::TransferState::InProgress => "content-loading-symbolic",
             _ => "document-send-symbolic",
         };
         row.add_prefix(&gtk::Image::from_icon_name(icon));
+        add_row(group, rows, &row);
+    }
+}
+
+fn render_incoming_requests(
+    group: &adw::PreferencesGroup,
+    rows: &GroupRows,
+    requests: &[backend::IncomingTransfer],
+    callback: &Rc<
+        RefCell<
+            Option<Box<dyn Fn(backend::BackendId, backend::TransferId, backend::IncomingDecision)>>,
+        >,
+    >,
+) {
+    clear_group(group, rows);
+    if requests.is_empty() {
+        add_row(
+            group,
+            rows,
+            &adw::ActionRow::builder()
+                .title("No incoming requests")
+                .subtitle("Accepted transfers require your explicit approval.")
+                .build(),
+        );
+        return;
+    }
+    for request in requests {
+        let files = if request.file_names.is_empty() {
+            "unnamed files".to_string()
+        } else {
+            request.file_names.join(", ")
+        };
+        let row = adw::ActionRow::builder()
+            .title(&request.device.name)
+            .subtitle(&format!("Wants to send: {files}"))
+            .build();
+        let backend_id = request.device.backend.clone();
+        let transfer_id = request.id.clone();
+        let accept = gtk::Button::builder()
+            .label("Accept")
+            .css_classes(["suggested-action"])
+            .build();
+        let reject = gtk::Button::builder().label("Reject").build();
+        let callback_accept = callback.clone();
+        let id_for_accept = transfer_id.clone();
+        let backend_for_accept = backend_id.clone();
+        accept.connect_clicked(move |_| {
+            if let Some(decide) = callback_accept.borrow().as_ref() {
+                decide(
+                    backend_for_accept.clone(),
+                    id_for_accept.clone(),
+                    backend::IncomingDecision::Accept,
+                );
+            }
+        });
+        let callback_reject = callback.clone();
+        reject.connect_clicked(move |_| {
+            if let Some(decide) = callback_reject.borrow().as_ref() {
+                decide(
+                    backend_id.clone(),
+                    transfer_id.clone(),
+                    backend::IncomingDecision::Reject,
+                );
+            }
+        });
+        row.add_suffix(&accept);
+        row.add_suffix(&reject);
         add_row(group, rows, &row);
     }
 }
@@ -838,6 +908,22 @@ fn build_ui(app: &adw::Application) {
         .description("Updates reported by active backends. Submission does not guarantee delivery.")
         .build();
     let transfer_activity_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let incoming_requests: Rc<RefCell<Vec<backend::IncomingTransfer>>> =
+        Rc::new(RefCell::new(Vec::new()));
+    let incoming_group = adw::PreferencesGroup::builder()
+        .title("Incoming requests")
+        .description("Nothing is accepted unless you press Accept.")
+        .build();
+    let incoming_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let incoming_status = adw::ActionRow::builder()
+        .title("Request status")
+        .subtitle("No decision submitted.")
+        .build();
+    let decision_callback: Rc<
+        RefCell<
+            Option<Box<dyn Fn(backend::BackendId, backend::TransferId, backend::IncomingDecision)>>,
+        >,
+    > = Rc::new(RefCell::new(None));
     let settings_backend_cards = adw::PreferencesGroup::builder()
         .title("Sharing backends")
         .description("Availability and capabilities reported by each installed adapter.")
@@ -990,6 +1076,10 @@ fn build_ui(app: &adw::Application) {
     let recent_rows_for_events = recent_rows.clone();
     let activity_group_for_events = transfer_activity_group.clone();
     let activity_rows_for_events = transfer_activity_rows.clone();
+    let incoming_group_for_events = incoming_group.clone();
+    let incoming_rows_for_events = incoming_rows.clone();
+    let incoming_for_events = incoming_requests.clone();
+    let decision_for_events = decision_callback.clone();
     let send_devices_for_events = send_device_group.clone();
     let send_rows_for_events = send_device_rows.clone();
     let files_for_events = selected_files.clone();
@@ -1115,7 +1205,17 @@ fn build_ui(app: &adw::Application) {
                         &send_cb_for_events,
                     );
                 }
-                backend::BackendEvent::IncomingTransfer(_) => {}
+                backend::BackendEvent::IncomingTransfer(request) => {
+                    let mut requests = incoming_for_events.borrow_mut();
+                    requests.retain(|existing| existing.id != request.id);
+                    requests.push(request);
+                    render_incoming_requests(
+                        &incoming_group_for_events,
+                        &incoming_rows_for_events,
+                        &requests,
+                        &decision_for_events,
+                    );
+                }
                 backend::BackendEvent::TransferUpdated(snapshot) => {
                     let percent = snapshot.progress_percent();
                     let state = transfer_state_label(&snapshot.state);
@@ -1125,6 +1225,23 @@ fn build_ui(app: &adw::Application) {
                     });
                     bar_for_events
                         .set_fraction(percent.map(|percent| percent as f64 / 100.0).unwrap_or(0.0));
+                    let terminal = matches!(
+                        snapshot.state,
+                        backend::TransferState::Completed
+                            | backend::TransferState::Rejected
+                            | backend::TransferState::Cancelled
+                            | backend::TransferState::Failed { .. }
+                    );
+                    if terminal && snapshot.direction == backend::TransferDirection::Incoming {
+                        let mut requests = incoming_for_events.borrow_mut();
+                        requests.retain(|request| request.id != snapshot.id);
+                        render_incoming_requests(
+                            &incoming_group_for_events,
+                            &incoming_rows_for_events,
+                            &requests,
+                            &decision_for_events,
+                        );
+                    }
                     upsert_transfer(&transfers_for_events, snapshot);
                     render_recent_transfers(
                         &recent_group_for_events,
@@ -1256,12 +1373,17 @@ fn build_ui(app: &adw::Application) {
     stack.add_titled(&send, Some("send"), "Send files");
 
     // Transfers
-    let transfers = make_page("Transfers", "Live transfer activity reported by your sharing backends.");
+    let transfers = make_page(
+        "Transfers",
+        "Live transfer activity reported by your sharing backends.",
+    );
     render_transfer_activity(
         &transfer_activity_group,
         &transfer_activity_rows,
         &recent_transfers.borrow(),
     );
+    incoming_group.add(&incoming_status);
+    transfers.add(&incoming_group);
     transfers.add(&transfer_activity_group);
     transfers.add(&make_card(
         "About transfer status",
@@ -1279,7 +1401,10 @@ fn build_ui(app: &adw::Application) {
     stack.add_titled(&history, Some("history"), "History");
 
     // Settings: only expose controls that exist and are wired to real state.
-    let settings = make_page("Settings", "Backend status, diagnostics, and application information.");
+    let settings = make_page(
+        "Settings",
+        "Backend status, diagnostics, and application information.",
+    );
     settings.add(&backend_limitations_details());
 
     settings.add(&settings_backend_cards);
@@ -1339,20 +1464,28 @@ fn build_ui(app: &adw::Application) {
 
     let about_group = adw::PreferencesGroup::builder()
         .title("About Viloja")
-        .description("A native GNOME application for nearby-device discovery and wireless file sharing.")
+        .description(
+            "A native GNOME application for nearby-device discovery and wireless file sharing.",
+        )
         .build();
-    about_group.add(&adw::ActionRow::builder()
-        .title("Version")
-        .subtitle(env!("CARGO_PKG_VERSION"))
-        .build());
-    about_group.add(&adw::ActionRow::builder()
-        .title("License")
-        .subtitle("GNU General Public License v3.0 or later")
-        .build());
-    about_group.add(&adw::ActionRow::builder()
-        .title("Project")
-        .subtitle("github.com/SakibShahariar/Viloja")
-        .build());
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("Version")
+            .subtitle(env!("CARGO_PKG_VERSION"))
+            .build(),
+    );
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("License")
+            .subtitle("GNU General Public License v3.0 or later")
+            .build(),
+    );
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("Project")
+            .subtitle("github.com/SakibShahariar/Viloja")
+            .build(),
+    );
     settings.add(&about_group);
     stack.add_titled(&settings, Some("settings"), "Settings");
     stack.set_visible_child_name("nearby");
@@ -1364,14 +1497,16 @@ fn build_ui(app: &adw::Application) {
         .spacing(6)
         .css_classes(["app-navigation"])
         .build();
-    navigation.append(&gtk::Label::builder()
-        .label("WORKSPACE")
-        .xalign(0.0)
-        .css_classes(["page-eyebrow"])
-        .margin_start(10)
-        .margin_top(10)
-        .margin_bottom(8)
-        .build());
+    navigation.append(
+        &gtk::Label::builder()
+            .label("WORKSPACE")
+            .xalign(0.0)
+            .css_classes(["page-eyebrow"])
+            .margin_start(10)
+            .margin_top(10)
+            .margin_bottom(8)
+            .build(),
+    );
 
     let mut navigation_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
     for (name, label, icon_name) in [
@@ -1643,6 +1778,37 @@ fn build_ui(app: &adw::Application) {
         };
         do_send(selection);
     });
+
+    *decision_callback.borrow_mut() = Some(Box::new({
+        let backends = backends.clone();
+        let status = incoming_status.clone();
+        move |backend_id, transfer_id, decision| {
+            let index = backends.borrow().iter().position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|adapter| adapter.id() == backend_id)
+            });
+            let Some(index) = index else {
+                status.set_subtitle("The backend for this request is not available.");
+                return;
+            };
+            let adapter = backends.borrow_mut()[index].take();
+            let Some(mut adapter) = adapter else {
+                status.set_subtitle("The backend for this request is not available.");
+                return;
+            };
+            status.set_subtitle("Submitting your decision…");
+            let backends = backends.clone();
+            let status = status.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let result = adapter.decide_incoming(&transfer_id, decision).await;
+                backends.borrow_mut()[index] = Some(adapter);
+                match result {
+                    Ok(()) => status.set_subtitle("Decision submitted."),
+                    Err(error) => status.set_subtitle(error.user_message()),
+                }
+            });
+        }
+    }));
 
     start_backends(backends.clone(), event_sender, refresh_button.clone());
     window.present();

@@ -8,7 +8,7 @@ Review basis: Viloja's current GTK4/libadwaita prototype, Valent session-D-Bus d
 
 - Viloja queries the user's session D-Bus for Valent device objects and displays discovered device names and connection state.
 - Pairing and trust management remain the responsibility of Valent. Viloja does not implement identity verification or pairing.
-- Viloja can submit outbound file URIs to a paired device through Valent's runtime-verified `share.uris` action, or through the independent Quick Share adapter's verified `SendInfo` path. It does not receive files in the application, write received files, or implement an inbound-transfer approval flow. The POC harness demonstrated inbound approval separately, but that flow is not in Viloja.
+- Viloja can submit outbound file URIs to a paired device through Valent's runtime-verified `share.uris` action, or through the independent Quick Share adapter's verified `SendInfo` path. Quick Share inbound transfers now surface an explicit Accept/Reject prompt; nothing is accepted automatically. Incoming file names are validated as single safe path components, unsafe requests are rejected, and partial files are cleaned on reject/cancel/failure/shutdown. The rebuilt UI flow still needs a final live-device confirmation.
 - The send path validates that every selected entry is a readable regular file and converts local paths to `file://` URIs. It does not expose raw filesystem errors or device identifiers in the UI or diagnostics.
 - The Quick Share adapter emits transfer progress from library-reported byte counters; it does not infer completion from the send request alone. Valent still has no completion signal through its D-Bus interface.
 - Viloja does not currently implement its own encryption or transport protocol. Transport security is delegated to the external backend and has not been independently verified here.
@@ -16,9 +16,9 @@ Review basis: Viloja's current GTK4/libadwaita prototype, Valent session-D-Bus d
 
 ## Findings
 
-### 1. Inbound approval and file handling — not implemented
+### 1. Inbound approval and file handling — implemented for Quick Share, final live check pending
 
-No production inbound-transfer handler or destination-file writer is present in the current prototype. The implemented path is outbound only. Therefore the current application cannot auto-accept an inbound transfer through Viloja, but it also cannot yet provide a working explicit approval workflow.
+Quick Share inbound requests are surfaced only after filename validation; the UI requires an explicit Accept or Reject decision. Unsafe names are auto-rejected. Partial files are cleaned on reject, cancel, failure, and unfinished shutdown. Valent still has no inbound D-Bus event to approve, so its receive capability remains unavailable.
 
 Path traversal rejection, filename validation, collision handling, safe file creation, and cleanup of partial files are **not implemented or testable** until a real receive path exists. Do not treat the absence of a receiver as proof that these future safeguards have passed.
 

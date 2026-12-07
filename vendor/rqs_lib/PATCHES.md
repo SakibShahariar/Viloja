@@ -23,6 +23,8 @@ cryptographic, transfer, or UI logic was modified.
 3. `src/hdl/mdns.rs` and `src/hdl/outbound.rs`
    - Replaced three `sys_metrics::host::get_hostname()?` calls with
      `crate::utils::get_hostname()?`.
+   - Advertise as `viloja-<hostname>` so the app is distinguishable from other
+     local sharing services using the same machine hostname.
 
 The remaining Git-sourced `mdns-sd` fork is unchanged because the pinned
 revision uses its `register_resend` API. Adoption into Viloja would still need

@@ -7,11 +7,11 @@
 //! approval flow and the library's partial-file bug is fixed upstream.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use rqs_lib::channel::{ChannelDirection, TransferType};
+use rqs_lib::channel::{ChannelAction, ChannelDirection, ChannelMessage, TransferType};
 use rqs_lib::{
     DeviceType as RemoteDeviceType, EndpointInfo, OutboundPayload, SendInfo, State as RemoteState,
     Visibility, RQS,
@@ -21,15 +21,54 @@ use tokio::sync::{broadcast, oneshot};
 
 use crate::backend::{
     BackendCapabilities, BackendError, BackendErrorKind, BackendEvent, BackendFuture, BackendId,
-    BackendSnapshot, BackendState, Device, DeviceId, DeviceType, IncomingDecision, PairingState,
-    SendRequest, SharingBackend, TransferDirection, TransferId, TransferSnapshot, TransferState,
+    BackendSnapshot, BackendState, Device, DeviceId, DeviceType, IncomingDecision,
+    IncomingTransfer, PairingState, SendRequest, SharingBackend, TransferDirection, TransferId,
+    TransferSnapshot, TransferState,
 };
 
 pub(crate) const BACKEND_ID: &str = "quickshare";
 
 enum Command {
     Send(SendInfo),
+    Decide {
+        remote_id: String,
+        decision: IncomingDecision,
+    },
     Stop(oneshot::Sender<()>),
+}
+
+#[derive(Clone, Default)]
+struct IncomingMeta {
+    destination: Option<PathBuf>,
+    files: Vec<String>,
+    finished: bool,
+}
+
+fn safe_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.chars().any(|character| character.is_control())
+}
+
+fn cleanup_partial_files(root: &Path, meta: &IncomingMeta) -> Result<(), std::io::Error> {
+    let Some(destination) = meta.destination.as_deref() else {
+        return Ok(());
+    };
+    if !destination.starts_with(root) {
+        return Ok(());
+    }
+    for name in &meta.files {
+        if safe_file_name(name) {
+            let path = destination.join(name);
+            if path.is_file() {
+                std::fs::remove_file(path)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn backend_snapshot(state: BackendState) -> BackendSnapshot {
@@ -40,7 +79,7 @@ pub(crate) fn backend_snapshot(state: BackendState) -> BackendSnapshot {
         capabilities: BackendCapabilities {
             discovery: true,
             send_files: true,
-            receive_files: false,
+            receive_files: true,
             cancel_outgoing: false,
             cancel_incoming: false,
             pairing: false,
@@ -77,6 +116,20 @@ fn to_device(endpoint: &EndpointInfo) -> Device {
     }
 }
 
+fn endpoint_for_message(
+    endpoints: &HashMap<String, EndpointInfo>,
+    message_id: &str,
+) -> Option<EndpointInfo> {
+    if let Some(endpoint) = endpoints.get(message_id) {
+        return Some(endpoint.clone());
+    }
+    let ip = message_id.split(':').next().unwrap_or(message_id);
+    endpoints
+        .values()
+        .find(|endpoint| endpoint.ip.as_deref() == Some(ip))
+        .cloned()
+}
+
 fn download_directory() -> PathBuf {
     std::env::temp_dir().join("viloja-quickshare-downloads")
 }
@@ -111,6 +164,7 @@ fn runtime_loop(
     download_dir: PathBuf,
     endpoints: Arc<Mutex<HashMap<String, EndpointInfo>>>,
     transfer_ids: Arc<Mutex<HashMap<String, String>>>,
+    incoming_meta: Arc<Mutex<HashMap<String, IncomingMeta>>>,
     state: Arc<Mutex<BackendState>>,
     events: std::sync::mpsc::Sender<BackendEvent>,
     mut commands: UnboundedReceiver<Command>,
@@ -133,7 +187,7 @@ fn runtime_loop(
     };
 
     runtime.block_on(async move {
-        let mut service = RQS::new(Visibility::Visible, None, Some(download_dir));
+        let mut service = RQS::new(Visibility::Visible, None, Some(download_dir.clone()));
         let mut messages = service.message_sender.subscribe();
         let (sender, _ble) = match service.run().await {
             Ok(parts) => parts,
@@ -193,6 +247,79 @@ fn runtime_loop(
                 message = messages.recv() => {
                     match message {
                         Ok(message) if message.direction == ChannelDirection::LibToFront => {
+                            let is_inbound = message.rtype == Some(TransferType::Inbound);
+                            let waiting = message.state == Some(RemoteState::WaitingForUserConsent);
+                            if is_inbound && waiting {
+                                let remote_id = message.id.clone();
+                                let files = message
+                                    .meta
+                                    .as_ref()
+                                    .and_then(|meta| meta.files.clone())
+                                    .unwrap_or_default();
+                                let unsafe_files = files.iter().any(|name| !safe_file_name(name));
+                                let local_id = format!("quickshare-incoming-{}", incoming_meta.lock().expect("incoming lock poisoned").len() + 1);
+                                transfer_ids
+                                    .lock()
+                                    .expect("transfer id lock poisoned")
+                                    .insert(remote_id.clone(), local_id.clone());
+                                if let (Some(device), Some(meta)) = (
+                                    endpoint_for_message(
+                                        &endpoints.lock().expect("endpoint lock poisoned"),
+                                        &remote_id,
+                                    )
+                                    .map(|endpoint| to_device(&endpoint)),
+                                    message.meta.as_ref(),
+                                ) {
+                                    incoming_meta
+                                        .lock()
+                                        .expect("incoming lock poisoned")
+                                        .insert(
+                                            local_id.clone(),
+                                            IncomingMeta {
+                                                destination: meta.destination.clone().map(PathBuf::from),
+                                                files: files.clone(),
+                                                finished: false,
+                                            },
+                                        );
+                                    if unsafe_files {
+                                        let _ = service.message_sender.send(ChannelMessage {
+                                            id: remote_id.clone(),
+                                            direction: ChannelDirection::FrontToLib,
+                                            action: Some(ChannelAction::RejectTransfer),
+                                            state: None,
+                                            meta: None,
+                                            rtype: None,
+                                        });
+                                        let _ = events.send(BackendEvent::TransferUpdated(TransferSnapshot {
+                                            id: TransferId(local_id),
+                                            backend: BackendId(BACKEND_ID.into()),
+                                            device,
+                                            direction: TransferDirection::Incoming,
+                                            state: TransferState::Rejected,
+                                            bytes_transferred: 0,
+                                            total_bytes: None,
+                                        }));
+                                    } else {
+                                        let activity_device = device.clone();
+                                        let total_bytes = Some(meta.total_bytes).filter(|total| *total > 0);
+                                        let _ = events.send(BackendEvent::IncomingTransfer(IncomingTransfer {
+                                            id: TransferId(local_id.clone()),
+                                            device,
+                                            file_names: files,
+                                            total_bytes,
+                                        }));
+                                        let _ = events.send(BackendEvent::TransferUpdated(TransferSnapshot {
+                                            id: TransferId(local_id),
+                                            backend: BackendId(BACKEND_ID.into()),
+                                            device: activity_device,
+                                            direction: TransferDirection::Incoming,
+                                            state: TransferState::AwaitingApproval,
+                                            bytes_transferred: 0,
+                                            total_bytes,
+                                        }));
+                                    }
+                                }
+                            }
                             let local_id = transfer_ids
                                 .lock()
                                 .expect("transfer id lock poisoned")
@@ -201,12 +328,11 @@ fn runtime_loop(
                             if let (Some(local_id), Some(remote_state), Some(device)) = (
                                 local_id,
                                 message.state.as_ref(),
-                                endpoints
-                                    .lock()
-                                    .expect("endpoint lock poisoned")
-                                    .get(&message.id)
-                                    .cloned()
-                                    .map(|endpoint| to_device(&endpoint)),
+                                endpoint_for_message(
+                                    &endpoints.lock().expect("endpoint lock poisoned"),
+                                    &message.id,
+                                )
+                                .map(|endpoint| to_device(&endpoint)),
                             ) {
                                 if let Some(state) = transfer_state(remote_state) {
                                     let meta = message.meta.as_ref();
@@ -225,6 +351,29 @@ fn runtime_loop(
                                             .map(|meta| meta.total_bytes)
                                             .filter(|total| *total > 0),
                                     };
+                                    if snapshot.state == TransferState::Completed {
+                                        if let Some(meta) = incoming_meta
+                                            .lock()
+                                            .expect("incoming lock poisoned")
+                                            .get_mut(&snapshot.id.0)
+                                        {
+                                            meta.finished = true;
+                                        }
+                                    }
+                                    if matches!(
+                                        snapshot.state,
+                                        TransferState::Rejected
+                                            | TransferState::Cancelled
+                                            | TransferState::Failed { .. }
+                                    ) {
+                                        let mut incoming = incoming_meta
+                                            .lock()
+                                            .expect("incoming lock poisoned");
+                                        if let Some(meta) = incoming.get_mut(&snapshot.id.0) {
+                                            meta.finished = true;
+                                            let _ = cleanup_partial_files(&download_dir, meta);
+                                        }
+                                    }
                                     let _ = events.send(BackendEvent::TransferUpdated(snapshot));
                                 }
                             }
@@ -250,7 +399,31 @@ fn runtime_loop(
                         Some(Command::Send(request)) => {
                             let _ = sender.send(request).await;
                         }
+                        Some(Command::Decide { remote_id, decision }) => {
+                            let action = match decision {
+                                IncomingDecision::Accept => ChannelAction::AcceptTransfer,
+                                IncomingDecision::Reject => ChannelAction::RejectTransfer,
+                            };
+                            let _ = service.message_sender.send(ChannelMessage {
+                                id: remote_id,
+                                direction: ChannelDirection::FrontToLib,
+                                action: Some(action),
+                                state: None,
+                                meta: None,
+                                rtype: None,
+                            });
+                        }
                         Some(Command::Stop(ack)) => {
+                            let pending: Vec<IncomingMeta> = incoming_meta
+                                .lock()
+                                .expect("incoming lock poisoned")
+                                .values()
+                                .filter(|meta| !meta.finished)
+                                .cloned()
+                                .collect();
+                            for meta in pending {
+                                let _ = cleanup_partial_files(&download_dir, &meta);
+                            }
                             service.stop().await;
                             let _ = ack.send(());
                             break;
@@ -269,6 +442,7 @@ pub(crate) struct QuickShareBackend {
     state: Arc<Mutex<BackendState>>,
     endpoints: Arc<Mutex<HashMap<String, EndpointInfo>>>,
     transfer_ids: Arc<Mutex<HashMap<String, String>>>,
+    incoming_meta: Arc<Mutex<HashMap<String, IncomingMeta>>>,
     commands: Option<UnboundedSender<Command>>,
     thread: Option<JoinHandle<()>>,
     next_transfer_id: u64,
@@ -280,6 +454,7 @@ impl QuickShareBackend {
             state: Arc::new(Mutex::new(BackendState::Stopped)),
             endpoints: Arc::new(Mutex::new(HashMap::new())),
             transfer_ids: Arc::new(Mutex::new(HashMap::new())),
+            incoming_meta: Arc::new(Mutex::new(HashMap::new())),
             commands: None,
             thread: None,
             next_transfer_id: 1,
@@ -346,6 +521,7 @@ impl SharingBackend for QuickShareBackend {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
         let endpoints = Arc::clone(&self.endpoints);
         let transfer_ids = Arc::clone(&self.transfer_ids);
+        let incoming_meta = Arc::clone(&self.incoming_meta);
         let state = Arc::clone(&self.state);
         let thread_events = events.clone();
         publish_state(&state, &events, BackendState::Starting);
@@ -355,6 +531,7 @@ impl SharingBackend for QuickShareBackend {
                 download_dir,
                 endpoints,
                 transfer_ids,
+                incoming_meta,
                 state,
                 thread_events,
                 command_rx,
@@ -475,10 +652,50 @@ impl SharingBackend for QuickShareBackend {
 
     fn decide_incoming<'a>(
         &'a mut self,
-        _transfer_id: &'a TransferId,
-        _decision: IncomingDecision,
+        transfer_id: &'a TransferId,
+        decision: IncomingDecision,
     ) -> BackendFuture<'a, Result<(), BackendError>> {
-        Box::pin(async move { Err(self.unsupported()) })
+        let backend_id = self.id();
+        let remote_id = self
+            .transfer_ids
+            .lock()
+            .expect("transfer id lock poisoned")
+            .iter()
+            .find(|(_, local)| *local == &transfer_id.0)
+            .map(|(remote, _)| remote.clone());
+        let commands = self.commands.clone();
+        Box::pin(async move {
+            let Some(remote_id) = remote_id else {
+                return Err(BackendError::new(
+                    backend_id,
+                    BackendErrorKind::InvalidRequest,
+                    "incoming transfer is no longer available",
+                    false,
+                ));
+            };
+            let commands = commands.ok_or_else(|| {
+                BackendError::new(
+                    backend_id.clone(),
+                    BackendErrorKind::ServiceUnavailable,
+                    "adapter is not running",
+                    true,
+                )
+            })?;
+            commands
+                .send(Command::Decide {
+                    remote_id,
+                    decision,
+                })
+                .map_err(|_| {
+                    BackendError::new(
+                        backend_id,
+                        BackendErrorKind::ServiceUnavailable,
+                        "adapter stopped while deciding",
+                        true,
+                    )
+                })?;
+            Ok(())
+        })
     }
 
     fn cancel_transfer<'a>(
@@ -523,11 +740,21 @@ mod tests {
     }
 
     #[test]
+    fn incoming_file_names_are_validated() {
+        assert!(safe_file_name("photo.jpg"));
+        assert!(!safe_file_name("../escape.txt"));
+        assert!(!safe_file_name("/etc/passwd"));
+        assert!(!safe_file_name("a/b.txt"));
+        assert!(!safe_file_name(".."));
+        assert!(!safe_file_name("bad\nname"));
+    }
+
+    #[test]
     fn snapshot_only_advertises_verified_capabilities() {
         let snapshot = backend_snapshot(BackendState::Stopped);
         assert!(snapshot.capabilities.discovery);
         assert!(snapshot.capabilities.send_files);
-        assert!(!snapshot.capabilities.receive_files);
+        assert!(snapshot.capabilities.receive_files);
         assert!(!snapshot.capabilities.pairing);
         assert!(!snapshot.capabilities.cancel_outgoing);
         assert!(!snapshot.capabilities.cancel_incoming);
