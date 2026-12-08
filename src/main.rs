@@ -69,17 +69,21 @@ type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
 fn install_transfer_styles(window: &adw::ApplicationWindow) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
-        ".transfer-drop { min-height: 156px; border-radius: 14px; border: 1px dashed alpha(currentColor, 0.28); background-color: alpha(currentColor, 0.035); } \
-         .transfer-drop:hover { background-color: alpha(currentColor, 0.075); border-color: alpha(@accent_color, 0.7); } \
-         .transfer-card { border-radius: 12px; padding: 14px; background-color: alpha(currentColor, 0.055); } \
-         .device-card { min-width: 220px; min-height: 82px; padding: 12px; border-radius: 12px; text-align: left; } \
-         .device-card:hover { background-color: alpha(currentColor, 0.08); } \
+        ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
+         .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
+         .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); } \
+         .device-card { min-width: 230px; min-height: 92px; padding: 14px; border-radius: 14px; text-align: left; } \
+         .device-card:hover { background-color: alpha(@accent_bg_color, 0.18); } \
          .device-icon { color: @accent_color; } \
          .device-name { font-weight: 700; font-size: 14px; } \
          .device-meta { opacity: 0.72; font-size: 12px; } \
-         .transfer-title { font-weight: 700; font-size: 22px; } \
+         .transfer-title { font-weight: 750; font-size: 26px; letter-spacing: -0.5px; } \
          .section-title { font-weight: 700; font-size: 16px; } \
-         .page-description, .transfer-hint { opacity: 0.72; }",
+         .page-description, .transfer-hint { opacity: 0.72; } \
+         .app-navigation { min-width: 184px; padding: 12px 10px; background: alpha(currentColor, 0.025); border-right: 1px solid alpha(currentColor, 0.10); } \
+         .app-navigation button { min-height: 42px; padding: 0 12px; border-radius: 10px; text-align: left; } \
+         .app-navigation button:checked { background: alpha(@accent_bg_color, 0.28); color: @accent_fg_color; font-weight: 650; } \
+         .page-eyebrow { color: @accent_color; font-size: 11px; font-weight: 750; letter-spacing: 1px; }",
     );
     gtk::style_context_add_provider_for_display(
         &gtk::prelude::WidgetExt::display(window),
@@ -159,7 +163,7 @@ fn render_recent_transfers(
         return;
     }
     for transfer in transfers {
-        let state = transfer_state_label(&transfer.state);
+        let state = transfer_state_description(&transfer.state);
         let subtitle = match transfer.progress_percent() {
             Some(percent) => format!("{state} · {percent}%"),
             None => state.to_string(),
@@ -172,6 +176,119 @@ fn render_recent_transfers(
                 .subtitle(&subtitle)
                 .build(),
         );
+    }
+}
+
+fn render_transfer_activity(
+    group: &adw::PreferencesGroup,
+    rows: &GroupRows,
+    transfers: &[backend::TransferSnapshot],
+) {
+    clear_group(group, rows);
+    if transfers.is_empty() {
+        add_row(
+            group,
+            rows,
+            &adw::ActionRow::builder()
+                .title("Nothing transferred yet")
+                .subtitle("Requests and backend-reported updates will appear here.")
+                .build(),
+        );
+        return;
+    }
+
+    for transfer in transfers {
+        let state = transfer_state_description(&transfer.state);
+        let progress = transfer
+            .progress_percent()
+            .map(|percent| format!(" · {percent}%"))
+            .unwrap_or_default();
+        let direction = match &transfer.direction {
+            backend::TransferDirection::Outgoing => "Sent to",
+            backend::TransferDirection::Incoming => "Received from",
+        };
+        let row = adw::ActionRow::builder()
+            .title(&transfer.device.name)
+            .subtitle(&format!("{direction} device · {state}{progress}"))
+            .build();
+        let icon = match &transfer.state {
+            backend::TransferState::Completed => "emblem-ok-symbolic",
+            backend::TransferState::Failed { .. } | backend::TransferState::Rejected => {
+                "dialog-warning-symbolic"
+            }
+            backend::TransferState::Cancelled => "process-stop-symbolic",
+            backend::TransferState::InProgress => "content-loading-symbolic",
+            _ => "document-send-symbolic",
+        };
+        row.add_prefix(&gtk::Image::from_icon_name(icon));
+        add_row(group, rows, &row);
+    }
+}
+
+fn render_incoming_requests(
+    group: &adw::PreferencesGroup,
+    rows: &GroupRows,
+    requests: &[backend::IncomingTransfer],
+    callback: &Rc<
+        RefCell<
+            Option<Box<dyn Fn(backend::BackendId, backend::TransferId, backend::IncomingDecision)>>,
+        >,
+    >,
+) {
+    clear_group(group, rows);
+    if requests.is_empty() {
+        add_row(
+            group,
+            rows,
+            &adw::ActionRow::builder()
+                .title("No incoming requests")
+                .subtitle("Accepted transfers require your explicit approval.")
+                .build(),
+        );
+        return;
+    }
+    for request in requests {
+        let files = if request.file_names.is_empty() {
+            "unnamed files".to_string()
+        } else {
+            request.file_names.join(", ")
+        };
+        let row = adw::ActionRow::builder()
+            .title(&request.device.name)
+            .subtitle(&format!("Wants to send: {files}"))
+            .build();
+        let backend_id = request.device.backend.clone();
+        let transfer_id = request.id.clone();
+        let accept = gtk::Button::builder()
+            .label("Accept")
+            .css_classes(["suggested-action"])
+            .build();
+        let reject = gtk::Button::builder().label("Reject").build();
+        let callback_accept = callback.clone();
+        let id_for_accept = transfer_id.clone();
+        let backend_for_accept = backend_id.clone();
+        accept.connect_clicked(move |_| {
+            if let Some(decide) = callback_accept.borrow().as_ref() {
+                decide(
+                    backend_for_accept.clone(),
+                    id_for_accept.clone(),
+                    backend::IncomingDecision::Accept,
+                );
+            }
+        });
+        let callback_reject = callback.clone();
+        reject.connect_clicked(move |_| {
+            if let Some(decide) = callback_reject.borrow().as_ref() {
+                decide(
+                    backend_id.clone(),
+                    transfer_id.clone(),
+                    backend::IncomingDecision::Reject,
+                );
+            }
+        });
+        row.add_suffix(&accept);
+        row.add_suffix(&reject);
+        add_row(group, rows, &row);
     }
 }
 
@@ -213,6 +330,13 @@ fn page_heading(title: &str, description: &str) -> gtk::Box {
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
         .build();
+    heading.append(
+        &gtk::Label::builder()
+            .label("VILOJA")
+            .css_classes(["page-eyebrow"])
+            .xalign(0.0)
+            .build(),
+    );
     heading.append(
         &gtk::Label::builder()
             .label(title)
@@ -372,7 +496,7 @@ fn render_send_devices(
             .find(|transfer| transfer.device.id == device.id)
             .and_then(|transfer| {
                 transfer.progress_percent().map(|percent| {
-                    format!("{} · {}%", transfer_state_label(&transfer.state), percent)
+                    format!("{} · {}%", transfer_state_description(&transfer.state), percent)
                 })
             })
             .unwrap_or_else(|| connection_label(&device).to_string());
@@ -454,6 +578,24 @@ fn transfer_state_label(state: &backend::TransferState) -> &'static str {
         backend::TransferState::Rejected => "Rejected",
         backend::TransferState::Cancelled => "Cancelled",
         backend::TransferState::Failed { .. } => "Failed",
+    }
+}
+
+fn transfer_state_description(state: &backend::TransferState) -> String {
+    match state {
+        backend::TransferState::Failed { reason } => {
+            let safe_reason = match reason.as_str() {
+                "Peer disconnected" => "Peer disconnected",
+                "Device is no longer available" => "Device unavailable",
+                "Quick Share could not queue the send request" => "Could not queue the send request",
+                "Quick Share could not submit the decision" => "Could not submit the incoming-transfer decision",
+                "Quick Share stopped during reception" => "Quick Share stopped during reception",
+                "Quick Share stopped before the transfer completed" => "Quick Share stopped before completion",
+                _ => "Check the device and try again",
+            };
+            format!("Failed · {safe_reason}")
+        }
+        _ => transfer_state_label(state).to_string(),
     }
 }
 
@@ -779,8 +921,30 @@ fn build_ui(app: &adw::Application) {
         .title("Recent requests")
         .description("Submitted transfers and the progress reported by each backend.")
         .build();
+    let transfer_activity_group = adw::PreferencesGroup::builder()
+        .title("Transfer activity")
+        .description("Updates reported by active backends. Submission does not guarantee delivery.")
+        .build();
+    let transfer_activity_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let incoming_requests: Rc<RefCell<Vec<backend::IncomingTransfer>>> =
+        Rc::new(RefCell::new(Vec::new()));
+    let incoming_group = adw::PreferencesGroup::builder()
+        .title("Incoming requests")
+        .description("Nothing is accepted unless you press Accept.")
+        .build();
+    let incoming_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
+    let incoming_status = adw::ActionRow::builder()
+        .title("Request status")
+        .subtitle("No decision submitted.")
+        .build();
+    let decision_callback: Rc<
+        RefCell<
+            Option<Box<dyn Fn(backend::BackendId, backend::TransferId, backend::IncomingDecision)>>,
+        >,
+    > = Rc::new(RefCell::new(None));
     let settings_backend_cards = adw::PreferencesGroup::builder()
-        .title("Backend capabilities")
+        .title("Sharing backends")
+        .description("Availability and capabilities reported by each installed adapter.")
         .build();
     let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_group = gtk::FlowBox::builder()
@@ -874,8 +1038,13 @@ fn build_ui(app: &adw::Application) {
 
     let stack_for_nearby = stack.clone();
     let selected_for_nearby = selected_device.clone();
+    let status_for_nearby = selection_status.clone();
+    let devices_for_nearby = known_devices.clone();
     *nearby_click.borrow_mut() = Some(Box::new(move |choice| {
-        *selected_for_nearby.borrow_mut() = Some(choice);
+        *selected_for_nearby.borrow_mut() = Some(choice.clone());
+        if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
+            status_for_nearby.set_subtitle(&format!("Selected destination: {}", device.name));
+        }
         stack_for_nearby.set_visible_child_name("send");
     }));
 
@@ -923,6 +1092,12 @@ fn build_ui(app: &adw::Application) {
     let transfers_for_events = recent_transfers.clone();
     let recent_group_for_events = recent_group.clone();
     let recent_rows_for_events = recent_rows.clone();
+    let activity_group_for_events = transfer_activity_group.clone();
+    let activity_rows_for_events = transfer_activity_rows.clone();
+    let incoming_group_for_events = incoming_group.clone();
+    let incoming_rows_for_events = incoming_rows.clone();
+    let incoming_for_events = incoming_requests.clone();
+    let decision_for_events = decision_callback.clone();
     let send_devices_for_events = send_device_group.clone();
     let send_rows_for_events = send_device_rows.clone();
     let files_for_events = selected_files.clone();
@@ -1048,20 +1223,52 @@ fn build_ui(app: &adw::Application) {
                         &send_cb_for_events,
                     );
                 }
-                backend::BackendEvent::IncomingTransfer(_) => {}
+                backend::BackendEvent::IncomingTransfer(request) => {
+                    let mut requests = incoming_for_events.borrow_mut();
+                    requests.retain(|existing| existing.id != request.id);
+                    requests.push(request);
+                    render_incoming_requests(
+                        &incoming_group_for_events,
+                        &incoming_rows_for_events,
+                        &requests,
+                        &decision_for_events,
+                    );
+                }
                 backend::BackendEvent::TransferUpdated(snapshot) => {
                     let percent = snapshot.progress_percent();
-                    let state = transfer_state_label(&snapshot.state);
+                    let state = transfer_state_description(&snapshot.state);
                     progress_for_events.set_subtitle(&match percent {
                         Some(percent) => format!("{state} · {percent}%"),
                         None => state.to_string(),
                     });
                     bar_for_events
                         .set_fraction(percent.map(|percent| percent as f64 / 100.0).unwrap_or(0.0));
+                    let terminal = matches!(
+                        snapshot.state,
+                        backend::TransferState::Completed
+                            | backend::TransferState::Rejected
+                            | backend::TransferState::Cancelled
+                            | backend::TransferState::Failed { .. }
+                    );
+                    if terminal && snapshot.direction == backend::TransferDirection::Incoming {
+                        let mut requests = incoming_for_events.borrow_mut();
+                        requests.retain(|request| request.id != snapshot.id);
+                        render_incoming_requests(
+                            &incoming_group_for_events,
+                            &incoming_rows_for_events,
+                            &requests,
+                            &decision_for_events,
+                        );
+                    }
                     upsert_transfer(&transfers_for_events, snapshot);
                     render_recent_transfers(
                         &recent_group_for_events,
                         &recent_rows_for_events,
+                        &transfers_for_events.borrow(),
+                    );
+                    render_transfer_activity(
+                        &activity_group_for_events,
+                        &activity_rows_for_events,
                         &transfers_for_events.borrow(),
                     );
                     redraw_device_views(
@@ -1169,15 +1376,11 @@ fn build_ui(app: &adw::Application) {
 
     let transfer_card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+        .spacing(10)
         .css_classes(["transfer-card"])
         .build();
+    transfer_card.append(&selection_status);
     transfer_card.append(&send_button);
-    let cancel_button = gtk::Button::builder()
-        .label("Cancel transfer")
-        .sensitive(false)
-        .build();
-    transfer_card.append(&cancel_button);
     transfer_card.append(&send_result_status);
     transfer_card.append(&progress_row);
     content.append(&transfer_card);
@@ -1188,40 +1391,51 @@ fn build_ui(app: &adw::Application) {
     stack.add_titled(&send, Some("send"), "Send files");
 
     // Transfers
-    let transfers = make_page("Transfers", "Outgoing and incoming transfer activity.");
-    transfers.add(&empty_state_group(
-        "view-list-symbolic",
-        "No transfers to show",
-        "Viloja does not yet receive transfer events from the backend. Confirm delivery on the receiving device.",
+    let transfers = make_page(
+        "Transfers",
+        "Live transfer activity reported by your sharing backends.",
+    );
+    render_transfer_activity(
+        &transfer_activity_group,
+        &transfer_activity_rows,
+        &recent_transfers.borrow(),
+    );
+    incoming_group.add(&incoming_status);
+    transfers.add(&incoming_group);
+    transfers.add(&transfer_activity_group);
+    transfers.add(&make_card(
+        "About transfer status",
+        "A submitted request is not proof of delivery. Progress and completion appear only when a backend reports those events.",
     ));
     stack.add_titled(&transfers, Some("transfers"), "Transfers");
 
     // History
-    let history = make_page("History", "Completed and failed transfers.");
+    let history = make_page("History", "A record of completed and failed transfers.");
     history.add(&empty_state_group(
         "folder-open-symbolic",
-        "No history yet",
-        "Transfer history will appear here when the backend exposes transfer outcomes.",
+        "History is not available yet",
+        "Viloja does not persist transfer history yet. This page will become useful when local history storage is implemented.",
     ));
     stack.add_titled(&history, Some("history"), "History");
 
-    // Settings
-    let settings = make_page("Settings", "Backend information and diagnostics.");
+    // Settings: only expose controls that exist and are wired to real state.
+    let settings = make_page(
+        "Settings",
+        "Backend status, diagnostics, and application information.",
+    );
     settings.add(&backend_limitations_details());
+
     settings.add(&settings_backend_cards);
-    settings.add(&make_card(
-        "Upcoming settings",
-        "Receiving, download location, privacy controls, and transfer history need real backend support.",
-    ));
 
     let diagnostics_group = adw::PreferencesGroup::builder()
         .title("Diagnostics")
         .description(
-            "Diagnostic entries use fixed event names and numeric counts only. Device names, addresses, tokens, paths, and raw backend error strings are never added to this log.",
+            "Entries use fixed event names and numeric counts only. Device names, addresses, tokens, paths, and raw backend errors are excluded.",
         )
         .build();
     let verbosity = adw::ComboRow::builder()
         .title("Log verbosity")
+        .subtitle("Choose how much diagnostic information Viloja records.")
         .model(&gtk::StringList::new(&[
             "Errors only",
             "Normal",
@@ -1265,25 +1479,72 @@ fn build_ui(app: &adw::Application) {
     });
     diagnostics_group.add(&clear_diagnostics);
     settings.add(&diagnostics_group);
-    stack.add_titled(&settings, Some("settings"), "Settings");
-    stack.set_visible_child_name("send");
 
-    // Text-only tab bar. AdwViewSwitcher renders a placeholder image for pages
-    // without icon names, so a linked set of toggle buttons gives clean labels
-    // without requiring a newer libadwaita than the CI image provides.
-    let tabs = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
+    let about_group = adw::PreferencesGroup::builder()
+        .title("About Viloja")
+        .description(
+            "A native GNOME application for nearby-device discovery and wireless file sharing.",
+        )
         .build();
-    tabs.add_css_class("linked");
-    let mut tab_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
-    for (name, label) in [
-        ("nearby", "Nearby"),
-        ("send", "Send files"),
-        ("transfers", "Transfers"),
-        ("history", "History"),
-        ("settings", "Settings"),
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("Version")
+            .subtitle(env!("CARGO_PKG_VERSION"))
+            .build(),
+    );
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("License")
+            .subtitle("GNU General Public License v3.0 or later")
+            .build(),
+    );
+    about_group.add(
+        &adw::ActionRow::builder()
+            .title("Project")
+            .subtitle("github.com/SakibShahariar/Viloja")
+            .build(),
+    );
+    settings.add(&about_group);
+    stack.add_titled(&settings, Some("settings"), "Settings");
+    stack.set_visible_child_name("nearby");
+
+    // Persistent left navigation gives the five destinations a clear,
+    // stable home and leaves the header bar uncluttered.
+    let navigation = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .css_classes(["app-navigation"])
+        .build();
+    navigation.append(
+        &gtk::Label::builder()
+            .label("WORKSPACE")
+            .xalign(0.0)
+            .css_classes(["page-eyebrow"])
+            .margin_start(10)
+            .margin_top(10)
+            .margin_bottom(8)
+            .build(),
+    );
+
+    let mut navigation_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
+    for (name, label, icon_name) in [
+        ("nearby", "Nearby", "network-workgroup-symbolic"),
+        ("send", "Send files", "document-send-symbolic"),
+        ("transfers", "Transfers", "document-open-recent-symbolic"),
+        ("history", "History", "view-history-symbolic"),
+        ("settings", "Settings", "emblem-system-symbolic"),
     ] {
-        let button = gtk::ToggleButton::builder().label(label).build();
+        let button = gtk::ToggleButton::builder()
+            .halign(gtk::Align::Fill)
+            .hexpand(true)
+            .build();
+        let row = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .build();
+        row.append(&gtk::Image::from_icon_name(icon_name));
+        row.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+        button.set_child(Some(&row));
         let stack_for_button = stack.clone();
         let page_name = name.to_string();
         button.connect_toggled(move |button| {
@@ -1293,10 +1554,11 @@ fn build_ui(app: &adw::Application) {
                 }
             }
         });
-        tabs.append(&button);
-        tab_buttons.push((name.to_string(), button));
+        navigation.append(&button);
+        navigation_buttons.push((name.to_string(), button));
     }
-    let buttons_for_sync = tab_buttons.clone();
+
+    let buttons_for_sync = navigation_buttons.clone();
     stack.connect_visible_child_notify(move |stack| {
         let current = stack.visible_child_name().map(|name| name.to_string());
         for (name, button) in &buttons_for_sync {
@@ -1304,28 +1566,27 @@ fn build_ui(app: &adw::Application) {
             if button.is_active() != should_be_active {
                 button.set_active(should_be_active);
             }
-            // The theme renders suggested-action with the primary color, which
-            // gives the selected tab the same emphasis as a primary button.
-            if should_be_active {
-                button.add_css_class("suggested-action");
-            } else {
-                button.remove_css_class("suggested-action");
-            }
         }
     });
-    let initial_tab = stack.visible_child_name().map(|name| name.to_string());
-    for (name, button) in &tab_buttons {
-        let active = initial_tab.as_deref() == Some(name.as_str());
-        button.set_active(active);
-        if active {
-            button.add_css_class("suggested-action");
-        }
+    let initial_page = stack.visible_child_name().map(|name| name.to_string());
+    for (name, button) in &navigation_buttons {
+        button.set_active(initial_page.as_deref() == Some(name.as_str()));
     }
-    header.set_title_widget(Some(&tabs));
+
+    let workspace = gtk::Paned::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .wide_handle(true)
+        .position(196)
+        .shrink_start_child(false)
+        .shrink_end_child(true)
+        .build();
+    workspace.set_start_child(Some(&navigation));
+    workspace.set_end_child(Some(&stack));
+    workspace.set_resize_start_child(false);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
+    toolbar.set_content(Some(&workspace));
     window.set_content(Some(&toolbar));
 
     let chooser_window = window.clone();
@@ -1412,8 +1673,10 @@ fn build_ui(app: &adw::Application) {
         let transfers = recent_transfers.clone();
         let recent_group = recent_group.clone();
         let recent_rows = recent_rows.clone();
-        let known_devices = known_devices.clone();
+        let activity_group = transfer_activity_group.clone();
+        let activity_rows = transfer_activity_rows.clone();
         let selected_device = selected_device.clone();
+        let known_devices = known_devices.clone();
         Rc::new(move |selection: DeviceSelection| {
             let files_for_request = files.borrow().clone();
             if files_for_request.is_empty() {
@@ -1446,6 +1709,8 @@ fn build_ui(app: &adw::Application) {
             let transfers = transfers.clone();
             let recent_group = recent_group.clone();
             let recent_rows = recent_rows.clone();
+            let activity_group = activity_group.clone();
+            let activity_rows = activity_rows.clone();
             let known_devices = known_devices.clone();
             glib::MainContext::default().spawn_local(async move {
                 let adapter = backends.borrow_mut()[index].take();
@@ -1492,6 +1757,11 @@ fn build_ui(app: &adw::Application) {
                                 &recent_rows,
                                 &transfers.borrow(),
                             );
+                            render_transfer_activity(
+                                &activity_group,
+                                &activity_rows,
+                                &transfers.borrow(),
+                            );
                         }
                     }
                     Err(error) => {
@@ -1506,8 +1776,17 @@ fn build_ui(app: &adw::Application) {
     };
 
     *send_callback.borrow_mut() = Some(Box::new({
-        let do_send = do_send.clone();
-        move |selection| do_send(selection)
+        let selected = selected_device.clone();
+        let status = selection_status.clone();
+        let devices = known_devices.clone();
+        move |selection| {
+            *selected.borrow_mut() = Some(selection.clone());
+            if let Some(device) = devices.borrow().get(&selection.device) {
+                status.set_subtitle(&format!("Selected destination: {}", device.name));
+            } else {
+                status.set_subtitle("Selected destination is no longer available.");
+            }
+        }
     }));
 
     let device_for_button = selected_device.clone();
@@ -1517,6 +1796,37 @@ fn build_ui(app: &adw::Application) {
         };
         do_send(selection);
     });
+
+    *decision_callback.borrow_mut() = Some(Box::new({
+        let backends = backends.clone();
+        let status = incoming_status.clone();
+        move |backend_id, transfer_id, decision| {
+            let index = backends.borrow().iter().position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|adapter| adapter.id() == backend_id)
+            });
+            let Some(index) = index else {
+                status.set_subtitle("The backend for this request is not available.");
+                return;
+            };
+            let adapter = backends.borrow_mut()[index].take();
+            let Some(mut adapter) = adapter else {
+                status.set_subtitle("The backend for this request is not available.");
+                return;
+            };
+            status.set_subtitle("Submitting your decision…");
+            let backends = backends.clone();
+            let status = status.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let result = adapter.decide_incoming(&transfer_id, decision).await;
+                backends.borrow_mut()[index] = Some(adapter);
+                match result {
+                    Ok(()) => status.set_subtitle("Decision submitted."),
+                    Err(error) => status.set_subtitle(error.user_message()),
+                }
+            });
+        }
+    }));
 
     start_backends(backends.clone(), event_sender, refresh_button.clone());
     window.present();
@@ -1609,6 +1919,26 @@ mod tests {
         assert_eq!(
             transfer_state_label(&backend::TransferState::Failed { reason: "x".into() }),
             "Failed"
+        );
+    }
+
+    #[test]
+    fn transfer_state_descriptions_show_safe_actionable_failures() {
+        assert_eq!(
+            transfer_state_description(&backend::TransferState::Failed {
+                reason: "Peer disconnected".into(),
+            }),
+            "Failed · Peer disconnected"
+        );
+        assert_eq!(
+            transfer_state_description(&backend::TransferState::Failed {
+                reason: "/home/user/private.txt".into(),
+            }),
+            "Failed · Check the device and try again"
+        );
+        assert_eq!(
+            transfer_state_description(&backend::TransferState::Completed),
+            "Completed"
         );
     }
 
