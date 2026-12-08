@@ -80,6 +80,9 @@ fn incoming_request_is_safe(files: &[String], total_bytes: u64) -> bool {
 }
 
 fn prepare_download_directory(path: &Path) -> Result<(), std::io::Error> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     match std::fs::symlink_metadata(path) {
         Ok(metadata) => {
             if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -233,8 +236,14 @@ fn endpoint_for_message(
         .cloned()
 }
 
+fn download_directory_for_home(home: Option<PathBuf>) -> PathBuf {
+    home.filter(|path| path.is_absolute())
+        .map(|home| home.join("Downloads").join("Viloja"))
+        .unwrap_or_else(|| std::env::temp_dir().join("viloja-quickshare-downloads"))
+}
+
 fn download_directory() -> PathBuf {
-    std::env::temp_dir().join("viloja-quickshare-downloads")
+    download_directory_for_home(std::env::var_os("HOME").map(PathBuf::from))
 }
 
 fn publish_state(
@@ -1095,6 +1104,10 @@ mod tests {
             .as_nanos();
         let root = std::env::temp_dir().join(format!("viloja-cleanup-{}-{unique}", std::process::id()));
         prepare_download_directory(&root).unwrap();
+        assert_eq!(
+            std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
         let partial = root.join(".partial.part");
         let final_file = root.join("received.txt");
         let target = root.join("target.txt");
@@ -1117,6 +1130,37 @@ mod tests {
         assert!(target.exists());
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn download_directory_uses_the_persistent_user_downloads_folder() {
+        assert_eq!(
+            download_directory_for_home(Some(PathBuf::from("/home/test"))),
+            PathBuf::from("/home/test/Downloads/Viloja")
+        );
+        assert_eq!(
+            download_directory_for_home(None),
+            std::env::temp_dir().join("viloja-quickshare-downloads")
+        );
+    }
+
+    #[test]
+    fn download_directory_rejects_a_symlink_root() {
+        use std::os::unix::fs::symlink;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("viloja-dir-{}-{unique}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let target = base.join("target");
+        std::fs::create_dir(&target).unwrap();
+        let link = base.join("link");
+        symlink(&target, &link).unwrap();
+        assert!(prepare_download_directory(&link).is_err());
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

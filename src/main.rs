@@ -948,7 +948,7 @@ fn build_ui(app: &adw::Application) {
         Rc::new(RefCell::new(Vec::new()));
     let incoming_group = adw::PreferencesGroup::builder()
         .title("Incoming requests")
-        .description("Nothing is accepted unless you press Accept.")
+        .description("Nothing is accepted unless you press Accept. Accepted files are saved to ~/Downloads/Viloja.")
         .build();
     let incoming_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let incoming_status = adw::ActionRow::builder()
