@@ -267,6 +267,7 @@ fn transfer_state(remote: &RemoteState) -> Option<TransferState> {
         RemoteState::Cancelled => Some(TransferState::Cancelled),
         RemoteState::Disconnected => Some(TransferState::Failed {
             reason: "Peer disconnected".into(),
+            retryable: true,
         }),
         _ => None,
     }
@@ -371,6 +372,7 @@ fn runtime_loop(
                                         direction: TransferDirection::Outgoing,
                                         state: TransferState::Failed {
                                             reason: "Peer disconnected".into(),
+                                            retryable: true,
                                         },
                                         bytes_transferred: 0,
                                         total_bytes: None,
@@ -583,6 +585,7 @@ fn runtime_loop(
                                         direction: TransferDirection::Outgoing,
                                         state: TransferState::Failed {
                                             reason: "Device is no longer available".into(),
+                                            retryable: true,
                                         },
                                         bytes_transferred: 0,
                                         total_bytes: None,
@@ -601,6 +604,7 @@ fn runtime_loop(
                                         direction: TransferDirection::Outgoing,
                                         state: TransferState::Failed {
                                             reason: "Quick Share could not queue the send request".into(),
+                                            retryable: true,
                                         },
                                         bytes_transferred: 0,
                                         total_bytes: None,
@@ -639,6 +643,7 @@ fn runtime_loop(
                                             direction: TransferDirection::Incoming,
                                             state: TransferState::Failed {
                                                 reason: "Quick Share could not submit the decision".into(),
+                                                retryable: true,
                                             },
                                             bytes_transferred: 0,
                                             total_bytes: removed.total_bytes,
@@ -673,6 +678,7 @@ fn runtime_loop(
                 let state = if meta.accepted {
                     TransferState::Failed {
                         reason: "Quick Share stopped during reception".into(),
+                        retryable: false,
                     }
                 } else {
                     TransferState::Cancelled
@@ -707,6 +713,7 @@ fn runtime_loop(
                 direction: TransferDirection::Outgoing,
                 state: TransferState::Failed {
                     reason: "Quick Share stopped before the transfer completed".into(),
+                    retryable: false,
                 },
                 bytes_transferred: 0,
                 total_bytes: None,

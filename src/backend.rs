@@ -111,7 +111,7 @@ pub enum TransferState {
     Completed,
     Rejected,
     Cancelled,
-    Failed { reason: String },
+    Failed { reason: String, retryable: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

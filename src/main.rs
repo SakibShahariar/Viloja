@@ -176,8 +176,10 @@ fn render_recent_transfers(
             .title(&transfer.id.0)
             .subtitle(&subtitle)
             .build();
-        if matches!(&transfer.state, backend::TransferState::Failed { .. })
-            && retry_requests.borrow().contains_key(&transfer.id)
+        if matches!(
+            &transfer.state,
+            backend::TransferState::Failed { retryable: true, .. }
+        ) && retry_requests.borrow().contains_key(&transfer.id)
         {
             let retry = gtk::Button::with_label("Retry");
             retry.add_css_class("flat");
@@ -603,7 +605,7 @@ fn transfer_state_label(state: &backend::TransferState) -> &'static str {
 
 fn transfer_state_description(state: &backend::TransferState) -> String {
     match state {
-        backend::TransferState::Failed { reason } => {
+        backend::TransferState::Failed { reason, .. } => {
             let safe_reason = match reason.as_str() {
                 "Peer disconnected" => "Peer disconnected",
                 "Device is no longer available" => "Device unavailable",
@@ -2012,7 +2014,10 @@ mod tests {
             "Completed"
         );
         assert_eq!(
-            transfer_state_label(&backend::TransferState::Failed { reason: "x".into() }),
+            transfer_state_label(&backend::TransferState::Failed {
+                reason: "x".into(),
+                retryable: false,
+            }),
             "Failed"
         );
     }
@@ -2022,12 +2027,14 @@ mod tests {
         assert_eq!(
             transfer_state_description(&backend::TransferState::Failed {
                 reason: "Peer disconnected".into(),
+                retryable: true,
             }),
             "Failed · Peer disconnected"
         );
         assert_eq!(
             transfer_state_description(&backend::TransferState::Failed {
                 reason: "/home/user/private.txt".into(),
+                retryable: true,
             }),
             "Failed · Check the device and try again"
         );
