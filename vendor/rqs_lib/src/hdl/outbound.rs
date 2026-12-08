@@ -691,6 +691,7 @@ impl OutboundRequest {
                         InternalFileInfo {
                             payload_id: fmeta.payload_id(),
                             file_url: path.to_path_buf(),
+                            final_url: path.to_path_buf(),
                             bytes_transferred: 0,
                             total_size: fmeta.size(),
                             file: Some(file),
@@ -808,6 +809,7 @@ impl OutboundRequest {
                                 InternalFileInfo {
                                     payload_id: curr_state.payload_id,
                                     file_url: curr_state.file_url.clone(),
+                                    final_url: curr_state.final_url.clone(),
                                     bytes_transferred: curr_state.bytes_transferred,
                                     total_size: curr_state.total_size,
                                     file: None,
