@@ -8,8 +8,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
+
+static NEXT_SUBMISSION_FAILURE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// A device selection is scoped to the backend that discovered it, so a send
 /// request can be routed to the correct adapter.
@@ -1842,7 +1845,50 @@ fn build_ui(app: &adw::Application) {
                         }
                     }
                     Err(error) => {
-                        result.set_subtitle(error.user_message());
+                        let message = error.user_message().to_string();
+                        let retryable = error.retryable;
+                        result.set_subtitle(&message);
+                        if let Some(device) = known_devices.borrow().get(&selection.device).cloned()
+                        {
+                            let id = backend::TransferId(format!(
+                                "{}-submission-error-{}",
+                                selection.backend.0,
+                                NEXT_SUBMISSION_FAILURE_ID.fetch_add(1, Ordering::Relaxed)
+                            ));
+                            if retryable {
+                                retry_requests.borrow_mut().insert(
+                                    id.clone(),
+                                    (selection_for_retry, files_for_retry),
+                                );
+                            }
+                            upsert_transfer(
+                                &transfers,
+                                backend::TransferSnapshot {
+                                    id,
+                                    backend: device.backend.clone(),
+                                    device,
+                                    direction: backend::TransferDirection::Outgoing,
+                                    state: backend::TransferState::Failed {
+                                        reason: message,
+                                        retryable,
+                                    },
+                                    bytes_transferred: 0,
+                                    total_bytes: None,
+                                },
+                            );
+                            render_recent_transfers(
+                                &recent_group,
+                                &recent_rows,
+                                &transfers.borrow(),
+                                &retry_requests,
+                                &retry_callback,
+                            );
+                            render_transfer_activity(
+                                &activity_group,
+                                &activity_rows,
+                                &transfers.borrow(),
+                            );
+                        }
                     }
                 }
                 spinner.set_visible(false);
