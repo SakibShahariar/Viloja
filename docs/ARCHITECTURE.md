@@ -51,6 +51,7 @@ The receive path is source-level hardened and unit-tested, but it still requires
 - A backend must publish state changes and device/transfer events through the supplied event sender.
 - Backend errors carry a typed category and retryability flag. UI-facing messages are fixed safe summaries; raw backend details remain diagnostic-only.
 - A successful send request returns a transfer identifier; it does not mean the transfer completed. Completion must arrive as a terminal transfer event when the backend exposes one.
+- Failed transfer states carry an explicit retryable flag. The UI offers Retry only when the backend marks the failure retryable and the original file selection is still available in the session.
 - Incoming requests begin in `AwaitingApproval`; no backend may silently auto-accept.
 - Cancellation is capability-dependent. Unsupported operations must return an error without fabricating a cancelled state.
 - Progress is unknown when the total is absent or zero and must never exceed 100 percent.

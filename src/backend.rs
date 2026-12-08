@@ -111,6 +111,7 @@ pub enum TransferState {
     Completed,
     Rejected,
     Cancelled,
+    /// A terminal failure. The UI may offer Retry only when the backend marks it safe.
     Failed { reason: String, retryable: bool },
 }
 
