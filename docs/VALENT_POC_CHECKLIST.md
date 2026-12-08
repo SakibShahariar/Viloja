@@ -60,7 +60,7 @@ values from Viloja's source or from a reference project are the installed ones.
 - Repeated attempts: several rapid test sends accumulated into one Valent notification reading "Sending 10 files" and did not complete. Activating the verified `share.cancel` action with the transfer ID from the notification ID cleared the batch; a single clean send then arrived. Viloja does not yet expose cancellation, so users should cancel stuck transfers in Valent.
 - Inbound file: the user sent a file from the phone and confirmed it arrived on the laptop. D-Bus captures showed no inbound-transfer event; Valent handled reception internally. Viloja therefore has no inbound event to consume through this interface, and its receive capability remains honestly advertised as unavailable.
 - Not tested: unpaired/disconnected/rejected-transfer/missing-file/restart cases; Viloja's own recovery behavior; any other D-Bus interface that might expose inbound transfers in a different Valent build.
-- Conclusion: discovery, pairing, device-state decoding, action signatures, outbound transfer, the in-app Send flow, and the inbound-observability finding are evidenced. Issue #1 stays open until the remaining failure-path box is checked.
+- Conclusion: discovery, pairing, device-state decoding, action signatures, outbound transfer, the in-app Send flow, and the inbound-observability finding are evidenced. Issue #1 was closed after the core POC; remaining Valent refresh/recovery validation is tracked in issue #37.
 
 ## Evidence standard
 

@@ -149,7 +149,7 @@ For each test, record:
 - Logs and error summary: probe reports were written to temporary files with hashed device paths; no device identifiers are committed. Valent logged successful pairing and a TOFU certificate acceptance; one earlier `handshake_fiber(): timed out waiting for peer` occurred before pairing.
 - Result: **inbound reception delivered a file, but no inbound-transfer D-Bus event was observed.** Two session-bus captures recorded no incoming share/transfer signal from Valent; reception appears to be handled inside Valent. Viloja cannot accept or track inbound transfers through this interface.
 - Result: **not tested** for rejected transfer, disconnected device, and service restart.
-- Follow-up: complete the inbound/failure-path checks in `docs/VALENT_POC_CHECKLIST.md`. Keep issue #1 open until those boxes have evidence.
+- Follow-up: issue #1 was closed after the core Valent POC. Complete the remaining inbound-observability and failure-path checks in `docs/VALENT_POC_CHECKLIST.md`; live service-refresh and recovery validation remains tracked in issue #37.
 
 Both integrations remain experimental until the remaining live-device and failure-path checks are recorded. Do not advertise router-free operation; the demonstrated transfers use Wi-Fi LAN.
 
