@@ -26,6 +26,8 @@ struct DeviceSelection {
 /// panic while a previous discovery is still pending.
 type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
 type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
+type RetryRequests = Rc<RefCell<HashMap<backend::TransferId, (DeviceSelection, Vec<PathBuf>)>>>;
+type RetryCallback = Rc<RefCell<Option<Box<dyn Fn(backend::TransferId)>>>>;
 
 fn prune_selected_device(selected: &SelectedDevice, devices: &[backend::Device]) -> Option<String> {
     let mut selected = selected.borrow_mut();
@@ -149,6 +151,8 @@ fn render_recent_transfers(
     group: &adw::PreferencesGroup,
     rows: &GroupRows,
     transfers: &[backend::TransferSnapshot],
+    retry_requests: &RetryRequests,
+    retry_callback: &RetryCallback,
 ) {
     clear_group(group, rows);
     if transfers.is_empty() {
@@ -168,14 +172,26 @@ fn render_recent_transfers(
             Some(percent) => format!("{state} · {percent}%"),
             None => state.to_string(),
         };
-        add_row(
-            group,
-            rows,
-            &adw::ActionRow::builder()
-                .title(&transfer.id.0)
-                .subtitle(&subtitle)
-                .build(),
-        );
+        let row = adw::ActionRow::builder()
+            .title(&transfer.id.0)
+            .subtitle(&subtitle)
+            .build();
+        if matches!(&transfer.state, backend::TransferState::Failed { .. })
+            && retry_requests.borrow().contains_key(&transfer.id)
+        {
+            let retry = gtk::Button::with_label("Retry");
+            retry.add_css_class("flat");
+            let callback = retry_callback.clone();
+            let transfer_id = transfer.id.clone();
+            retry.connect_clicked(move |button| {
+                button.set_sensitive(false);
+                if let Some(callback) = callback.borrow().as_ref() {
+                    callback(transfer_id.clone());
+                }
+            });
+            row.add_suffix(&retry);
+        }
+        add_row(group, rows, &row);
     }
 }
 
@@ -905,6 +921,8 @@ fn build_ui(app: &adw::Application) {
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let recent_transfers: Rc<RefCell<Vec<backend::TransferSnapshot>>> =
         Rc::new(RefCell::new(Vec::new()));
+    let retry_requests: RetryRequests = Rc::new(RefCell::new(HashMap::new()));
+    let retry_callback: RetryCallback = Rc::new(RefCell::new(None));
     let file_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
     let recent_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
@@ -1090,6 +1108,8 @@ fn build_ui(app: &adw::Application) {
     let progress_for_events = progress_row.clone();
     let bar_for_events = progress_bar.clone();
     let transfers_for_events = recent_transfers.clone();
+    let retry_requests_for_events = retry_requests.clone();
+    let retry_callback_for_events = retry_callback.clone();
     let recent_group_for_events = recent_group.clone();
     let recent_rows_for_events = recent_rows.clone();
     let activity_group_for_events = transfer_activity_group.clone();
@@ -1244,12 +1264,20 @@ fn build_ui(app: &adw::Application) {
                     bar_for_events
                         .set_fraction(percent.map(|percent| percent as f64 / 100.0).unwrap_or(0.0));
                     let terminal = matches!(
-                        snapshot.state,
+                        &snapshot.state,
                         backend::TransferState::Completed
                             | backend::TransferState::Rejected
                             | backend::TransferState::Cancelled
                             | backend::TransferState::Failed { .. }
                     );
+                    if matches!(
+                        &snapshot.state,
+                        backend::TransferState::Completed
+                            | backend::TransferState::Rejected
+                            | backend::TransferState::Cancelled
+                    ) {
+                        retry_requests_for_events.borrow_mut().remove(&snapshot.id);
+                    }
                     if terminal && snapshot.direction == backend::TransferDirection::Incoming {
                         let mut requests = incoming_for_events.borrow_mut();
                         requests.retain(|request| request.id != snapshot.id);
@@ -1265,6 +1293,8 @@ fn build_ui(app: &adw::Application) {
                         &recent_group_for_events,
                         &recent_rows_for_events,
                         &transfers_for_events.borrow(),
+                        &retry_requests_for_events,
+                        &retry_callback_for_events,
                     );
                     render_transfer_activity(
                         &activity_group_for_events,
@@ -1671,6 +1701,8 @@ fn build_ui(app: &adw::Application) {
         let file_group = file_group.clone();
         let file_rows = file_rows.clone();
         let transfers = recent_transfers.clone();
+        let retry_requests = retry_requests.clone();
+        let retry_callback = retry_callback.clone();
         let recent_group = recent_group.clone();
         let recent_rows = recent_rows.clone();
         let activity_group = transfer_activity_group.clone();
@@ -1679,6 +1711,7 @@ fn build_ui(app: &adw::Application) {
         let known_devices = known_devices.clone();
         Rc::new(move |selection: DeviceSelection| {
             let files_for_request = files.borrow().clone();
+            let files_for_retry = files_for_request.clone();
             if files_for_request.is_empty() {
                 result.set_subtitle("Select at least one file first.");
                 return;
@@ -1707,6 +1740,8 @@ fn build_ui(app: &adw::Application) {
             let file_group = file_group.clone();
             let file_rows = file_rows.clone();
             let transfers = transfers.clone();
+            let retry_requests = retry_requests.clone();
+            let retry_callback = retry_callback.clone();
             let recent_group = recent_group.clone();
             let recent_rows = recent_rows.clone();
             let activity_group = activity_group.clone();
@@ -1721,6 +1756,8 @@ fn build_ui(app: &adw::Application) {
                     button.set_sensitive(send_is_ready(&device_check, &files_check));
                     return;
                 };
+                let selection_for_retry = selection.clone();
+                let files_for_retry = files_for_retry.clone();
                 let outcome = adapter
                     .send_files(backend::SendRequest {
                         device_id: selection.device.clone(),
@@ -1731,6 +1768,9 @@ fn build_ui(app: &adw::Application) {
 
                 match outcome {
                     Ok(id) => {
+                        retry_requests
+                            .borrow_mut()
+                            .insert(id.clone(), (selection_for_retry, files_for_retry));
                         files_check.borrow_mut().clear();
                         selection_status.set_label("No files selected yet");
                         render_selected_files(&file_group, &file_rows, &files_check.borrow());
@@ -1756,6 +1796,8 @@ fn build_ui(app: &adw::Application) {
                                 &recent_group,
                                 &recent_rows,
                                 &transfers.borrow(),
+                                &retry_requests,
+                                &retry_callback,
                             );
                             render_transfer_activity(
                                 &activity_group,
@@ -1774,6 +1816,34 @@ fn build_ui(app: &adw::Application) {
             });
         })
     };
+
+    *retry_callback.borrow_mut() = Some(Box::new({
+        let requests = retry_requests.clone();
+        let selected = selected_device.clone();
+        let files = selected_files.clone();
+        let file_group = file_group.clone();
+        let file_rows = file_rows.clone();
+        let selection_status = selection_status.clone();
+        let devices = known_devices.clone();
+        let do_send = Rc::downgrade(&do_send);
+        move |transfer_id| {
+            let request = requests.borrow_mut().remove(&transfer_id);
+            let Some((selection, selected_paths)) = request else {
+                return;
+            };
+            *selected.borrow_mut() = Some(selection.clone());
+            *files.borrow_mut() = selected_paths.clone();
+            render_selected_files(&file_group, &file_rows, &selected_paths);
+            if let Some(device) = devices.borrow().get(&selection.device) {
+                selection_status.set_subtitle(&format!("Selected destination: {}", device.name));
+            } else {
+                selection_status.set_subtitle("The previous destination is currently offline.");
+            }
+            if let Some(do_send) = do_send.upgrade() {
+                do_send(selection);
+            }
+        }
+    }));
 
     *send_callback.borrow_mut() = Some(Box::new({
         let selected = selected_device.clone();
