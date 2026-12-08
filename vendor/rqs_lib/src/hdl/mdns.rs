@@ -137,17 +137,14 @@ impl MDnsServer {
     ) -> Result<ServiceInfo, anyhow::Error> {
         let name = gen_mdns_name(endpoint_id);
         let hostname = crate::utils::get_hostname()?;
-        // Advertise a distinct name so this app is not confused with other
-        // local sharing services using the same machine hostname.
-        let advertised_name = format!("viloja-{}", hostname.to_lowercase());
-        info!("Broadcasting with: {advertised_name}");
-        let endpoint_info = gen_mdns_endpoint_info(device_type as u8, &advertised_name);
+        info!("Broadcasting with: {hostname}");
+        let endpoint_info = gen_mdns_endpoint_info(device_type as u8, &hostname);
 
         let properties = [("n", endpoint_info)];
         let si = ServiceInfo::new(
             "_FC9F5ED42C8A._tcp.local.",
             &name,
-            &advertised_name,
+            &hostname,
             "",
             service_port,
             &properties[..],

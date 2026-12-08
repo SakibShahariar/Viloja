@@ -11,7 +11,10 @@ use super::TextPayloadType;
 #[derive(Debug)]
 pub struct InternalFileInfo {
     pub payload_id: i64,
+    /// Temporary file used while receiving the payload.
     pub file_url: PathBuf,
+    /// Final destination; published only after the complete file is received.
+    pub final_url: PathBuf,
     pub bytes_transferred: i64,
     pub total_size: i64,
     pub file: Option<File>,
@@ -26,6 +29,8 @@ pub struct TransferMetadata {
 
     pub destination: Option<String>,
     pub files: Option<Vec<String>>,
+    /// Exact temporary basenames created for this incoming transfer.
+    pub partial_files: Option<Vec<String>>,
 
     pub text_type: Option<TextPayloadType>,
     pub text_description: Option<String>,

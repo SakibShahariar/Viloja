@@ -11,9 +11,9 @@ use crate::backend::SharingBackend;
 
 /// Adapters the application starts with.
 ///
-/// Two independent outbound adapters are available. Returning a vector keeps
-/// the application-facing boundary neutral without making the UI aware of any
-/// concrete implementation.
+/// Currently one experimental adapter is available. Returning a vector keeps
+/// the application-facing boundary ready for independent adapters without
+/// making the UI aware of any concrete implementation.
 pub(crate) fn default_backends() -> Vec<Box<dyn SharingBackend>> {
     vec![
         valent::create_backend(),
@@ -35,14 +35,10 @@ mod tests {
             let contract: &dyn SharingBackend = adapter.as_ref();
             let snapshot = contract.snapshot();
             assert!(!snapshot.display_name.is_empty());
-            // Quick Share exposes an explicit-approval receive path; Valent does not.
-            // Pairing, cancellation, and router-free transfer remain absent.
+            // Only the runtime-verified send path may be advertised. Receiving,
+            // pairing, cancellation, and router-free transfer are still absent.
             let capabilities: BackendCapabilities = snapshot.capabilities;
-            if snapshot.display_name == "Quick Share" {
-                assert!(capabilities.receive_files);
-            } else {
-                assert!(!capabilities.receive_files);
-            }
+            assert!(!capabilities.receive_files);
             assert!(!capabilities.cancel_outgoing);
             assert!(!capabilities.cancel_incoming);
             assert!(!capabilities.pairing);

@@ -56,8 +56,16 @@ impl TcpServer {
                 }
                 Some(i) = self.connect_receiver.recv() => {
                     info!("{INNER_NAME}: connect_receiver: got {:?}", i);
+                    let remote_id = i.id.clone();
                     if let Err(e) = self.connect(cctk, i).await {
-                        error!("{INNER_NAME}: error sending: {}", e.to_string());
+                        let _ = self.sender.send(ChannelMessage {
+                            id: remote_id,
+                            direction: ChannelDirection::LibToFront,
+                            rtype: Some(crate::channel::TransferType::Outbound),
+                            state: Some(State::Disconnected),
+                            ..Default::default()
+                        });
+                        error!("{INNER_NAME}: error sending: {}", e);
                     }
                 }
                 r = self.tcp_listener.accept() => {
@@ -84,6 +92,7 @@ impl TcpServer {
                                                     let _ = esender.send(ChannelMessage {
                                                         id: remote_addr.to_string(),
                                                         direction: ChannelDirection::LibToFront,
+                                                        rtype: Some(crate::channel::TransferType::Inbound),
                                                         state: Some(State::Disconnected),
                                                         ..Default::default()
                                                     });
@@ -141,14 +150,11 @@ impl TcpServer {
                         match e.downcast_ref() {
                             Some(AppError::NotAnError) => break,
                             None => {
-                                if or.state.state == State::Initial {
-                                    break;
-                                }
-
                                 if or.state.state != State::Finished && or.state.state != State::Cancelled {
                                     let _ = self.sender.clone().send(ChannelMessage {
-                                        id: si.addr,
+                                        id: si.id.clone(),
                                         direction: ChannelDirection::LibToFront,
+                                        rtype: Some(crate::channel::TransferType::Outbound),
                                         state: Some(State::Disconnected),
                                         ..Default::default()
                                     });

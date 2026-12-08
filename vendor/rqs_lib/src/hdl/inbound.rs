@@ -1,5 +1,5 @@
-use std::fs::File;
-use std::os::unix::fs::FileExt;
+use std::fs::{File, OpenOptions};
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::time::Duration;
 
 use anyhow::anyhow;
@@ -44,6 +44,23 @@ type HmacSha256 = Hmac<Sha256>;
 
 const SANE_FRAME_LENGTH: i32 = 5 * 1024 * 1024;
 const SANITY_DURATION: Duration = Duration::from_micros(10);
+const MAX_RECEIVED_FILES: usize = 256;
+const MAX_RECEIVED_BYTES: u64 = 1 << 40;
+const MAX_RECEIVED_NAME_BYTES: usize = 255;
+
+fn safe_received_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_RECEIVED_NAME_BYTES
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.chars().any(char::is_control)
+}
+
+fn path_entry_exists(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
+}
 
 #[derive(Debug)]
 pub struct InboundRequest {
@@ -655,7 +672,7 @@ impl InboundRequest {
                             file_internal
                                 .file
                                 .as_ref()
-                                .unwrap()
+                                .ok_or_else(|| anyhow!("received file was not safely created"))?
                                 .write_all_at(chunk.body(), current_offset as u64)?;
                             file_internal.bytes_transferred += chunk_size as i64;
 
@@ -669,6 +686,27 @@ impl InboundRequest {
                             )
                             .await;
                         } else if (chunk.flags() & 1) == 1 {
+                            if file_internal.bytes_transferred != file_internal.total_size {
+                                return Err(anyhow!(
+                                    "received file length does not match the advertised size"
+                                ));
+                            }
+                            file_internal
+                                .file
+                                .as_ref()
+                                .ok_or_else(|| anyhow!("received file was not safely created"))?
+                                .sync_all()?;
+                            let partial_path = file_internal.file_url.clone();
+                            let final_path = file_internal.final_url.clone();
+
+                            // hard_link is atomic and fails if the destination already exists;
+                            // unlike rename, it cannot overwrite a file created after consent.
+                            std::fs::hard_link(&partial_path, &final_path)?;
+                            if let Err(error) = std::fs::remove_file(&partial_path) {
+                                let _ = std::fs::remove_file(&final_path);
+                                return Err(error.into());
+                            }
+
                             self.state.transferred_files.remove(&payload_id);
                             if self.state.transferred_files.is_empty() {
                                 info!("Transfer finished");
@@ -822,42 +860,67 @@ impl InboundRequest {
 
         if !introduction.file_metadata.is_empty() && introduction.text_metadata.is_empty() {
             trace!("process_introduction: handling file_metadata");
-            let mut files_name = Vec::with_capacity(introduction.file_metadata.len());
-            let mut total_bytes: u64 = 0;
+            let file_count = introduction.file_metadata.len();
+            let valid_names = introduction
+                .file_metadata
+                .iter()
+                .all(|file| safe_received_file_name(file.name()) && file.size() >= 0);
+            let total_bytes = introduction
+                .file_metadata
+                .iter()
+                .try_fold(0_u64, |total, file| total.checked_add(file.size() as u64));
+
+            if file_count == 0
+                || file_count > MAX_RECEIVED_FILES
+                || !valid_names
+                || total_bytes.is_none()
+                || total_bytes.is_some_and(|total| total > MAX_RECEIVED_BYTES)
+            {
+                self.reject_transfer(None).await?;
+                return Ok(());
+            }
+
+            let total_bytes = total_bytes.unwrap_or_default();
+            let mut files_name = Vec::with_capacity(file_count);
+            let mut partial_files = Vec::with_capacity(file_count);
 
             for file in &introduction.file_metadata {
-                info!("File name: {}", file.name());
-
                 let mut dest = get_download_dir();
                 dest.push(file.name());
 
-                info!("Destination: {:?}", dest);
-                if dest.exists() {
-                    let mut counter = 1;
+                if path_entry_exists(&dest) {
+                    let mut counter = 1_u64;
                     dest.pop();
 
                     loop {
-                        dest.push(format!("{}_{}", counter, file.name()));
-                        if !dest.exists() {
+                        dest.push(format!("{counter}_{}", file.name()));
+                        if !path_entry_exists(&dest) {
                             break;
                         }
                         dest.pop();
-                        counter += 1;
+                        counter = counter.saturating_add(1);
                     }
-
-                    info!("New destination: {:?}", dest);
                 }
+
+                let final_name = dest
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or_else(|| anyhow!("invalid destination file name"))?
+                    .to_owned();
+                let partial_name = format!(".viloja-{:016x}.part", rand::thread_rng().gen::<u64>());
+                let partial_path = dest.with_file_name(&partial_name);
 
                 let info = InternalFileInfo {
                     payload_id: file.payload_id(),
-                    file_url: dest,
+                    file_url: partial_path,
+                    final_url: dest,
                     bytes_transferred: 0,
                     total_size: file.size(),
                     file: None,
                 };
-                total_bytes += info.total_size as u64;
                 self.state.transferred_files.insert(file.payload_id(), info);
-                files_name.push(file.name().to_owned());
+                files_name.push(final_name);
+                partial_files.push(partial_name);
             }
 
             let metadata = TransferMetadata {
@@ -870,6 +933,7 @@ impl InboundRequest {
                 ),
                 source: self.state.remote_device_info.clone(),
                 files: Some(files_name),
+                partial_files: Some(partial_files),
                 pin_code: self.state.pin_code.clone(),
                 text_description: None,
                 total_bytes,
@@ -1000,13 +1064,25 @@ impl InboundRequest {
 
     async fn accept_transfer(&mut self) -> Result<(), anyhow::Error> {
         let ids: Vec<i64> = self.state.transferred_files.keys().cloned().collect();
+        let mut created_paths = Vec::with_capacity(ids.len());
 
         for id in ids {
             let mfi = self.state.transferred_files.get_mut(&id).unwrap();
-
-            let file = File::create(&mfi.file_url)?;
-            info!("Created file: {:?}", &file);
-            mfi.file = Some(file);
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true).mode(0o600);
+            match options.open(&mfi.file_url) {
+                Ok(file) => {
+                    created_paths.push(mfi.file_url.clone());
+                    info!("Created private temporary receive file");
+                    mfi.file = Some(file);
+                }
+                Err(error) => {
+                    for path in created_paths {
+                        let _ = std::fs::remove_file(path);
+                    }
+                    return Err(error.into());
+                }
+            }
         }
 
         let frame = sharing_nearby::Frame {
@@ -1020,7 +1096,12 @@ impl InboundRequest {
             }),
         };
 
-        self.send_encrypted_frame(&frame).await?;
+        if let Err(error) = self.send_encrypted_frame(&frame).await {
+            for path in created_paths {
+                let _ = std::fs::remove_file(path);
+            }
+            return Err(error);
+        }
 
         self.update_state(
             |e| {
