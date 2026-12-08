@@ -4,7 +4,7 @@
 
 Viloja aims to bring nearby-device file sharing and useful phone-to-desktop integration into one focused GNOME application. Its design goal is a polished GTK4/libadwaita experience with independent backends, so each supported sharing system can evolve without coupling the whole app to one protocol.
 
-> **Status: early prototype with two independent adapters.** Valent provides device discovery and outbound file submission; its tested D-Bus interface does not expose transfer progress or completion, so Viloja reports those requests as submitted only. The Quick Share adapter supports outbound transfers with byte-based progress and completion, plus inbound requests that require explicit Accept/Reject approval. Incoming files are written to private temporary files and finalized without overwriting an existing destination. The Quick Share receive flow still needs live-device validation. Cancellation, history, resume, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
+> **Status: early prototype with two independent adapters.** Valent provides device discovery and outbound file submission; its tested D-Bus interface does not expose transfer progress or completion, so Viloja reports those requests as submitted only. The Quick Share adapter supports outbound transfers with byte-based progress and completion, plus inbound requests that require explicit Accept/Reject approval. Incoming files are written to private temporary files, then saved under `~/Downloads/Viloja` without overwriting an existing destination. The Quick Share receive flow still needs live-device validation. Cancellation, history, resume, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
 
 ## Current prototype
 
@@ -18,7 +18,7 @@ Viloja aims to bring nearby-device file sharing and useful phone-to-desktop inte
 
 The Valent adapter is experimental. Discovery and pairing state were verified against Valent 1.0.0.alpha.49 with one paired Android device. Outbound files are submitted through the runtime-verified `share.uris` action, but this D-Bus interface exposes no progress or completion events, so Viloja reports the request as submitted only. Pairing remains managed by Valent; inbound reception through the tested D-Bus interface is unavailable.
 
-The Quick Share adapter supports outbound sends with real progress events and incoming file requests with explicit approval. It validates names and request limits, writes to private temporary files, checks the received byte count against the advertised size, and finalizes without overwriting an existing file. It does not yet verify a cryptographic digest. Its receive path still requires live-device validation. Cancellation controls, transfer history, resume, hotspot, Wi-Fi Direct, Bluetooth file transfer, and router-free transfer are not implemented or verified.
+The Quick Share adapter supports outbound sends with real progress events and incoming file requests with explicit approval. It validates names and request limits, writes to private temporary files, checks the received byte count against the advertised size, and finalizes files in `~/Downloads/Viloja` without overwriting an existing file. It does not yet verify a cryptographic digest. Its receive path still requires live-device validation. Cancellation controls, transfer history, resume, hotspot, Wi-Fi Direct, Bluetooth file transfer, and router-free transfer are not implemented or verified.
 
 These statements describe the current capabilities of each adapter; a feature supported by one backend must not be implied for another.
 
@@ -96,7 +96,7 @@ These remain design goals unless explicitly listed in the current prototype sect
 
 ## UI/UX redesign brief
 
-The design direction and page-by-page implementation guidance for the GNOME interface are documented in [the UI/UX redesign brief](docs/UI_UX_REDESIGN.md). It is a design reference, not a statement that planned receiving or history features are implemented.
+The design direction and page-by-page implementation guidance for the GNOME interface are documented in [the UI/UX redesign brief](docs/UI_UX_REDESIGN.md). It is a design reference, not a statement that every proposed receiving, destination-setting, or history feature is implemented.
 
 ## Architecture direction
 

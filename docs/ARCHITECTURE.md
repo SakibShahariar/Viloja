@@ -39,7 +39,7 @@ This document describes Viloja's implemented boundaries and distinguishes them f
 - Outgoing transfer events use the peer endpoint identifier supplied by the library, not a unique transfer identifier. Viloja keeps a FIFO queue per peer so terminal/progress events cannot overwrite a previous local transfer ID. The vendored manager currently processes outbound sends serially; this does not claim simultaneous network transfers.
 - Incoming TCP peers are correlated separately from outgoing endpoints. Incoming requests require explicit Accept/Reject approval.
 - The receiver rejects unsafe names, empty or oversized requests, and requests exceeding the configured file-count/aggregate-size limits.
-- Accepted files are created as exclusive mode-0600 temporary files in a mode-0700 application directory. The receiver checks the advertised byte length and syncs the file before publishing it with a same-directory hard link that cannot overwrite an existing destination.
+- Accepted files are created as exclusive mode-0600 temporary files in `~/Downloads/Viloja`, whose application directory is mode 0700. The receiver checks the advertised byte length and syncs the file before publishing it with a same-directory hard link that cannot overwrite an existing destination.
 - Exact temporary basenames are tracked for cleanup after failure, remote cancellation/disconnect, and application shutdown.
 - The adapter reports library-provided byte progress and terminal states.
 - Cryptographic digest verification, user-configurable receive destination, user-facing cancellation, resume, transfer history, and router-free transports are not implemented.

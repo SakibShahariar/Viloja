@@ -65,10 +65,11 @@ an application dependency:
    - Initializes the shared internal file record's final-path field for
      outbound-only uses of that record.
 
-The application adapter in `src/backends/quickshare.rs` additionally restricts
-the receive directory to mode 0700, keeps incoming and outgoing correlation
-separate, queues outgoing local IDs per peer, and removes tracked partial files
-after failure/cancellation/disconnect/shutdown.
+The application adapter in `src/backends/quickshare.rs` additionally defaults
+the receive directory to `~/Downloads/Viloja`, restricts that directory to
+mode 0700, keeps incoming and outgoing correlation separate, queues outgoing
+local IDs per peer, and removes tracked partial files after
+failure/cancellation/disconnect/shutdown.
 
 ## Security and protocol limitations
 
