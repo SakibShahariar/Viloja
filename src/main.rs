@@ -1477,10 +1477,9 @@ fn build_ui(app: &adw::Application) {
     );
     content.append(&send_device_group);
 
-    let transfer_card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["transfer-card"])
+    let transfer_card = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list", "transfer-card"])
         .build();
     transfer_card.append(&selection_status);
     transfer_card.append(&send_button);

@@ -112,7 +112,10 @@ pub enum TransferState {
     Rejected,
     Cancelled,
     /// A terminal failure. The UI may offer Retry only when the backend marks it safe.
-    Failed { reason: String, retryable: bool },
+    Failed {
+        reason: String,
+        retryable: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
