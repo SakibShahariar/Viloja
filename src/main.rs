@@ -247,7 +247,7 @@ fn render_transfer_activity(
 fn render_incoming_requests(
     group: &adw::PreferencesGroup,
     rows: &GroupRows,
-    requests: &[backend::IncomingTransfer],
+    requests: &Rc<RefCell<Vec<backend::IncomingTransfer>>>,
     callback: &Rc<
         RefCell<
             Option<Box<dyn Fn(backend::BackendId, backend::TransferId, backend::IncomingDecision)>>,
@@ -255,7 +255,8 @@ fn render_incoming_requests(
     >,
 ) {
     clear_group(group, rows);
-    if requests.is_empty() {
+    let items = requests.borrow().clone();
+    if items.is_empty() {
         add_row(
             group,
             rows,
@@ -266,7 +267,7 @@ fn render_incoming_requests(
         );
         return;
     }
-    for request in requests {
+    for request in items {
         let files = if request.file_names.is_empty() {
             "unnamed files".to_string()
         } else {
@@ -283,6 +284,7 @@ fn render_incoming_requests(
             .css_classes(["suggested-action"])
             .build();
         let reject = gtk::Button::builder().label("Reject").build();
+        let dismiss = gtk::Button::builder().label("Dismiss").build();
         let callback_accept = callback.clone();
         let id_for_accept = transfer_id.clone();
         let backend_for_accept = backend_id.clone();
@@ -296,17 +298,36 @@ fn render_incoming_requests(
             }
         });
         let callback_reject = callback.clone();
+        let id_for_reject = transfer_id.clone();
+        let backend_for_reject = backend_id.clone();
         reject.connect_clicked(move |_| {
             if let Some(decide) = callback_reject.borrow().as_ref() {
                 decide(
-                    backend_id.clone(),
-                    transfer_id.clone(),
+                    backend_for_reject.clone(),
+                    id_for_reject.clone(),
                     backend::IncomingDecision::Reject,
                 );
             }
         });
+        let requests_for_dismiss = requests.clone();
+        let group_for_dismiss = group.clone();
+        let rows_for_dismiss = rows.clone();
+        let callback_for_dismiss = callback.clone();
+        let id_for_dismiss = transfer_id.clone();
+        dismiss.connect_clicked(move |_| {
+            requests_for_dismiss
+                .borrow_mut()
+                .retain(|item| item.id != id_for_dismiss);
+            render_incoming_requests(
+                &group_for_dismiss,
+                &rows_for_dismiss,
+                &requests_for_dismiss,
+                &callback_for_dismiss,
+            );
+        });
         row.add_suffix(&accept);
         row.add_suffix(&reject);
+        row.add_suffix(&dismiss);
         add_row(group, rows, &row);
     }
 }
@@ -768,6 +789,19 @@ fn render_device_list(
             selection_status.set_subtitle(&format!("Selected destination: {device_name}"));
         });
         add_row(device_list, device_rows, &row);
+    }
+}
+
+fn stop_backends(backends: &BackendSlots) {
+    let adapters: Vec<_> = backends
+        .borrow_mut()
+        .iter_mut()
+        .filter_map(|slot| slot.take())
+        .collect();
+    for mut adapter in adapters {
+        glib::MainContext::default().spawn_local(async move {
+            let _ = adapter.stop().await;
+        });
     }
 }
 
@@ -1294,7 +1328,7 @@ fn build_ui(app: &adw::Application) {
                     render_incoming_requests(
                         &incoming_group_for_events,
                         &incoming_rows_for_events,
-                        &requests,
+                        &incoming_for_events,
                         &decision_for_events,
                     );
                 }
@@ -1332,7 +1366,7 @@ fn build_ui(app: &adw::Application) {
                         render_incoming_requests(
                             &incoming_group_for_events,
                             &incoming_rows_for_events,
-                            &requests,
+                            &incoming_for_events,
                             &decision_for_events,
                         );
                     }
@@ -1369,16 +1403,7 @@ fn build_ui(app: &adw::Application) {
 
     let backends_for_close = backends.clone();
     window.connect_close_request(move |_| {
-        let adapters: Vec<_> = backends_for_close
-            .borrow_mut()
-            .iter_mut()
-            .filter_map(|slot| slot.take())
-            .collect();
-        for mut adapter in adapters {
-            glib::MainContext::default().spawn_local(async move {
-                let _ = adapter.stop().await;
-            });
-        }
+        stop_backends(&backends_for_close);
         glib::Propagation::Proceed
     });
 
@@ -1479,6 +1504,12 @@ fn build_ui(app: &adw::Application) {
         &recent_transfers.borrow(),
     );
     incoming_group.add(&incoming_status);
+    render_incoming_requests(
+        &incoming_group,
+        &incoming_rows,
+        &incoming_requests,
+        &decision_callback,
+    );
     transfers.add(&incoming_group);
     transfers.add(&transfer_activity_group);
     transfers.add(&make_card(
@@ -1504,6 +1535,69 @@ fn build_ui(app: &adw::Application) {
     settings.add(&backend_limitations_details());
 
     settings.add(&settings_backend_cards);
+
+    let receiving_group = adw::PreferencesGroup::builder()
+        .title("Receiving")
+        .description("Inbound files require your approval and are saved to this folder.")
+        .build();
+    let folder_row = adw::ActionRow::builder()
+        .title("Download folder")
+        .subtitle(backends::download_directory().to_string_lossy().as_ref())
+        .build();
+    let choose_folder = make_action_row("Change folder…");
+    let open_folder = make_action_row("Open folder");
+    receiving_group.add(&folder_row);
+    receiving_group.add(&choose_folder);
+    receiving_group.add(&open_folder);
+    settings.add(&receiving_group);
+
+    let chooser_window = window.clone();
+    let folder_for_chooser = folder_row.clone();
+    let backends_for_folder = backends.clone();
+    let events_for_folder = event_sender.clone();
+    let button_for_folder = refresh_button.clone();
+    choose_folder.connect_activated(move |_| {
+        let dialog = gtk::FileChooserNative::new(
+            Some("Choose download folder"),
+            Some(&chooser_window),
+            gtk::FileChooserAction::SelectFolder,
+            Some("Select"),
+            Some("Cancel"),
+        );
+        let folder_row = folder_for_chooser.clone();
+        let backends = backends_for_folder.clone();
+        let events = events_for_folder.clone();
+        let button = button_for_folder.clone();
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk::ResponseType::Accept {
+                if let Some(path) = dialog.file().and_then(|file| file.path()) {
+                    match backends::set_download_directory(path.clone()) {
+                        Ok(()) => {
+                            folder_row.set_subtitle(&path.to_string_lossy());
+                            stop_backends(&backends);
+                            start_backends(backends.clone(), events.clone(), button.clone());
+                        }
+                        Err(error) => {
+                            folder_row.set_subtitle(&format!("Cannot use folder: {error}"));
+                        }
+                    }
+                }
+            }
+            dialog.destroy();
+        });
+        dialog.show();
+    });
+
+    let folder_for_open = folder_row.clone();
+    open_folder.connect_activated(move |_| {
+        let path = backends::download_directory();
+        let uri = gio::File::for_path(&path).uri();
+        if let Err(error) =
+            gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>)
+        {
+            folder_for_open.set_subtitle(&format!("Cannot open folder: {error}"));
+        }
+    });
 
     let diagnostics_group = adw::PreferencesGroup::builder()
         .title("Diagnostics")

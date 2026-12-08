@@ -7,10 +7,10 @@
 //! approval flow and the library's partial-file bug is fixed upstream.
 
 use std::collections::{HashMap, VecDeque};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
 use rqs_lib::channel::{ChannelAction, ChannelDirection, ChannelMessage, TransferType};
 use rqs_lib::{
@@ -229,7 +229,13 @@ fn endpoint_for_message(
     let ip = message_id
         .parse::<std::net::SocketAddr>()
         .map(|address| address.ip().to_string())
-        .unwrap_or_else(|_| message_id.split(':').next().unwrap_or(message_id).to_owned());
+        .unwrap_or_else(|_| {
+            message_id
+                .split(':')
+                .next()
+                .unwrap_or(message_id)
+                .to_owned()
+        });
     endpoints
         .values()
         .find(|endpoint| endpoint.ip.as_deref() == Some(ip.as_str()))
@@ -242,8 +248,35 @@ fn download_directory_for_home(home: Option<PathBuf>) -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir().join("viloja-quickshare-downloads"))
 }
 
-fn download_directory() -> PathBuf {
-    download_directory_for_home(std::env::var_os("HOME").map(PathBuf::from))
+static DOWNLOAD_DIR: std::sync::OnceLock<Mutex<PathBuf>> = std::sync::OnceLock::new();
+
+pub(crate) fn download_directory() -> PathBuf {
+    DOWNLOAD_DIR
+        .get()
+        .map(|path| {
+            path.lock()
+                .expect("download directory lock poisoned")
+                .clone()
+        })
+        .unwrap_or_else(|| download_directory_for_home(std::env::var_os("HOME").map(PathBuf::from)))
+}
+
+/// Set the inbound download folder for the Quick Share adapter. The adapter
+/// must be restarted for the new path to take effect.
+pub(crate) fn set_download_directory(path: PathBuf) -> Result<(), std::io::Error> {
+    let path = if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    prepare_download_directory(&path)?;
+    let slot = DOWNLOAD_DIR.get_or_init(|| {
+        Mutex::new(download_directory_for_home(
+            std::env::var_os("HOME").map(PathBuf::from),
+        ))
+    });
+    *slot.lock().expect("download directory lock poisoned") = path;
+    Ok(())
 }
 
 fn publish_state(
@@ -830,8 +863,7 @@ impl SharingBackend for QuickShareBackend {
                     thread_events,
                     command_rx,
                 );
-            })
-        {
+            }) {
             Ok(thread) => thread,
             Err(error) => {
                 publish_state(
@@ -962,20 +994,20 @@ impl SharingBackend for QuickShareBackend {
                     device: to_device(&endpoint),
                 });
 
-            if commands.send(Command::Send {
-                request: SendInfo {
-                    id: endpoint.id.clone(),
-                    name: endpoint.name.clone().unwrap_or_else(|| "Unknown".into()),
-                    addr: format!("{ip}:{port}"),
-                    ob: OutboundPayload::Files(files),
-                },
-                transfer_id: transfer_id.0.clone(),
-            }).is_err() {
-                let _ = remove_outgoing_transfer(
-                    &self.outgoing_transfers,
-                    &remote_id,
-                    &transfer_id.0,
-                );
+            if commands
+                .send(Command::Send {
+                    request: SendInfo {
+                        id: endpoint.id.clone(),
+                        name: endpoint.name.clone().unwrap_or_else(|| "Unknown".into()),
+                        addr: format!("{ip}:{port}"),
+                        ob: OutboundPayload::Files(files),
+                    },
+                    transfer_id: transfer_id.0.clone(),
+                })
+                .is_err()
+            {
+                let _ =
+                    remove_outgoing_transfer(&self.outgoing_transfers, &remote_id, &transfer_id.0);
                 return Err(BackendError::new(
                     backend_id,
                     BackendErrorKind::ServiceUnavailable,
@@ -1093,7 +1125,10 @@ mod tests {
     fn incoming_request_limits_reject_empty_oversized_and_excessive_requests() {
         assert!(incoming_request_is_safe(&["photo.jpg".into()], 0));
         assert!(!incoming_request_is_safe(&[], 0));
-        assert!(!incoming_request_is_safe(&["photo.jpg".into()], MAX_INCOMING_BYTES + 1));
+        assert!(!incoming_request_is_safe(
+            &["photo.jpg".into()],
+            MAX_INCOMING_BYTES + 1
+        ));
         let too_many = (0..=MAX_INCOMING_FILES)
             .map(|index| format!("file-{index}.txt"))
             .collect::<Vec<_>>();
@@ -1109,7 +1144,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("viloja-cleanup-{}-{unique}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("viloja-cleanup-{}-{unique}", std::process::id()));
         prepare_download_directory(&root).unwrap();
         assert_eq!(
             std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
@@ -1135,7 +1171,10 @@ mod tests {
         assert!(!partial.exists());
         assert!(final_file.exists());
         assert!(target.exists());
-        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1177,12 +1216,28 @@ mod tests {
         transfers.lock().unwrap().insert(
             "192.0.2.1:1234".into(),
             VecDeque::from([
-                OutgoingTransfer { id: "first".into(), device: device.clone() },
-                OutgoingTransfer { id: "second".into(), device },
+                OutgoingTransfer {
+                    id: "first".into(),
+                    device: device.clone(),
+                },
+                OutgoingTransfer {
+                    id: "second".into(),
+                    device,
+                },
             ]),
         );
-        assert_eq!(pop_outgoing_transfer(&transfers, "192.0.2.1:1234").unwrap().id, "first");
-        assert_eq!(pop_outgoing_transfer(&transfers, "192.0.2.1:1234").unwrap().id, "second");
+        assert_eq!(
+            pop_outgoing_transfer(&transfers, "192.0.2.1:1234")
+                .unwrap()
+                .id,
+            "first"
+        );
+        assert_eq!(
+            pop_outgoing_transfer(&transfers, "192.0.2.1:1234")
+                .unwrap()
+                .id,
+            "second"
+        );
         assert!(pop_outgoing_transfer(&transfers, "192.0.2.1:1234").is_none());
     }
 
