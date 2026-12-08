@@ -167,7 +167,7 @@ fn render_recent_transfers(
         return;
     }
     for transfer in transfers {
-        let state = transfer_state_description(&transfer.state);
+        let state = transfer_description(&transfer.backend, &transfer.direction, &transfer.state);
         let subtitle = match transfer.progress_percent() {
             Some(percent) => format!("{state} · {percent}%"),
             None => state.to_string(),
@@ -214,7 +214,7 @@ fn render_transfer_activity(
     }
 
     for transfer in transfers {
-        let state = transfer_state_description(&transfer.state);
+        let state = transfer_description(&transfer.backend, &transfer.direction, &transfer.state);
         let progress = transfer
             .progress_percent()
             .map(|percent| format!(" · {percent}%"))
@@ -512,7 +512,11 @@ fn render_send_devices(
             .find(|transfer| transfer.device.id == device.id)
             .and_then(|transfer| {
                 transfer.progress_percent().map(|percent| {
-                    format!("{} · {}%", transfer_state_description(&transfer.state), percent)
+                    format!(
+                        "{} · {}%",
+                        transfer_description(&transfer.backend, &transfer.direction, &transfer.state),
+                        percent
+                    )
                 })
             })
             .unwrap_or_else(|| connection_label(&device).to_string());
@@ -612,6 +616,23 @@ fn transfer_state_description(state: &backend::TransferState) -> String {
             format!("Failed · {safe_reason}")
         }
         _ => transfer_state_label(state).to_string(),
+    }
+}
+
+fn transfer_description(
+    backend_id: &backend::BackendId,
+    direction: &backend::TransferDirection,
+    state: &backend::TransferState,
+) -> String {
+    if backend_id.0 == "quickshare" && matches!(state, backend::TransferState::Completed) {
+        match direction {
+            backend::TransferDirection::Incoming => "Completed · digest not verified".into(),
+            backend::TransferDirection::Outgoing => {
+                "Completed · receiver integrity not verified".into()
+            }
+        }
+    } else {
+        transfer_state_description(state)
     }
 }
 
@@ -1256,7 +1277,11 @@ fn build_ui(app: &adw::Application) {
                 }
                 backend::BackendEvent::TransferUpdated(snapshot) => {
                     let percent = snapshot.progress_percent();
-                    let state = transfer_state_description(&snapshot.state);
+                    let state = transfer_description(
+                        &snapshot.backend,
+                        &snapshot.direction,
+                        &snapshot.state,
+                    );
                     progress_for_events.set_subtitle(&match percent {
                         Some(percent) => format!("{state} · {percent}%"),
                         None => state.to_string(),
@@ -2008,6 +2033,34 @@ mod tests {
         );
         assert_eq!(
             transfer_state_description(&backend::TransferState::Completed),
+            "Completed"
+        );
+    }
+
+    #[test]
+    fn completed_quick_share_transfers_do_not_imply_digest_verification() {
+        assert_eq!(
+            transfer_description(
+                &backend::BackendId("quickshare".into()),
+                &backend::TransferDirection::Incoming,
+                &backend::TransferState::Completed,
+            ),
+            "Completed · digest not verified"
+        );
+        assert_eq!(
+            transfer_description(
+                &backend::BackendId("quickshare".into()),
+                &backend::TransferDirection::Outgoing,
+                &backend::TransferState::Completed,
+            ),
+            "Completed · receiver integrity not verified"
+        );
+        assert_eq!(
+            transfer_description(
+                &backend::BackendId("valent".into()),
+                &backend::TransferDirection::Outgoing,
+                &backend::TransferState::Completed,
+            ),
             "Completed"
         );
     }
