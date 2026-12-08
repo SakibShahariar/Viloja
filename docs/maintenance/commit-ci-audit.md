@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `a573874643d160008f1e6b31ef6d6c4f7ac22552`
+- Checkpoint SHA: `c7a664e97fd417c47b89e9263e383a641a1b8ee7`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `644f438425f87e3e0dd4682a983392e2a9fae215`; carry unresolved red/pending entries forward.
+- Next session: review commits after `c7a664e97fd417c47b89e9263e383a641a1b8ee7`; carry the pending current-head commit `2fa77acfdef7e96dfe99b134295344af219375e7` forward. The three older pending runs are superseded by green descendants.
 
 ## Initial baseline
 
@@ -37,7 +37,7 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 ## Red-cross investigation log
 
-No red result was confirmed from the status data retrieved during setup.
+Initial setup had no confirmed red result. The incremental review below records later red runs, their causes, fixes, and verified green descendants.
 
 ### Failure record template
 
@@ -264,3 +264,104 @@ Two distinct root causes were observed in this range, and both were corrected on
 
 - Checkpoint: `70bcb1e651b3102c931bcf72240f4d4e54a475a1`
 - Unresolved red or pending entries in this reviewed range: none.
+
+
+### Incremental audit: 2026-12-08 (Quick Share receiver, transfer UX, and packaging)
+
+Reviewed all **77 commits** after checkpoint `70bcb1e651b3102c931bcf72240f4d4e54a475a1` through current head `2fa77acfdef7e96dfe99b134295344af219375e7`. Exact head-SHA workflow runs were checked across the first two Actions-run pages.
+
+Observed outcomes at review time: **55 green, 17 red, 4 pending, 1 unavailable**. The pending entries are recorded individually; superseded pending runs are not treated as green. Current-head run 48093017340 had not advanced beyond the GTK dependency-install step when this ledger was prepared.
+
+| Date | Full commit SHA | Subject | Workflow run | Result | Notes |
+|---|---|---|---|---|---|
+| 2026-11-24 | `67eb1ff4e76ff6952d8553fe178018908a6fca32` | fix(ui): avoid RefCell borrows across await points | [45446104145](https://github.com/SakibShahariar/Viloja/actions/runs/45446104145) | **green** |  |
+| 2026-11-24 | `76298a53688fa48b72c10eaba9183e83e99df021` | refactor(ui): build every section with libadwaita widgets | [45450745496](https://github.com/SakibShahariar/Viloja/actions/runs/45450745496) | **green** |  |
+| 2026-11-24 | `d10c69f2815be93cda7d6601cad3371d4ed42e23` | feat(install): add user-local install script and README command | [45453193974](https://github.com/SakibShahariar/Viloja/actions/runs/45453193974) | **green** |  |
+| 2026-11-24 | `8908abd5ac7c7bcaab3c4eeb668275a8f849e937` | feat(branding): add scalable app icon and install it | [45454462457](https://github.com/SakibShahariar/Viloja/actions/runs/45454462457) | **green** |  |
+| 2026-11-29 | `bd3329b88f3d480b7580a66d7cbabe400c2b7fb1` | build: pin dependencies and correct license audit | — | **unavailable** | No matching workflow run was exposed; not treated as a pass. |
+| 2026-11-29 | `f28b7ceca3f7cab4cf0856c8d55be951e93d2be9` | feat(packaging): add desktop, AppStream, and RPM metadata | [46253012340](https://github.com/SakibShahariar/Viloja/actions/runs/46253012340) | **green** |  |
+| 2026-11-29 | `a2f91c50bb0431bdeed90915cd594588ad0bbcf6` | test(poc): add read-only Valent D-Bus probe and checklist | [46253809619](https://github.com/SakibShahariar/Viloja/actions/runs/46253809619) | **green** |  |
+| 2026-11-29 | `bcc5d484f1d01b62930dccb215164579dfe964fb` | refactor(ui): select backends through neutral adapter factory (#7) | [46270540426](https://github.com/SakibShahariar/Viloja/actions/runs/46270540426) | **green** |  |
+| 2026-11-29 | `f0ea3c593863b03e1912f13e653060407f6e8277` | fix(poc): prefer Valent well-known bus name and record probe evidence (#1) | [46272543283](https://github.com/SakibShahariar/Viloja/actions/runs/46272543283) | **green** |  |
+| 2026-11-29 | `e64e69a29c2ea9849d868528092f2ca71654fa9a` | docs(poc): record verified Valent pairing and outbound transfer (#1) | [46274976834](https://github.com/SakibShahariar/Viloja/actions/runs/46274976834) | **green** |  |
+| 2026-11-29 | `03bf0d1e42bbf747267bc48d22126c95333243d6` | feat(valent): implement verified outbound file sending (#13) | [46276879424](https://github.com/SakibShahariar/Viloja/actions/runs/46276879424) | **green** |  |
+| 2026-11-29 | `49c22df210eb8ba040f5f3fa03d3a1efd95ca746` | feat(ui): add destination picker to Send files page (#13) | [46284201841](https://github.com/SakibShahariar/Viloja/actions/runs/46284201841) | **green** |  |
+| 2026-11-29 | `c6b1557900e931543bacd0c8bdeadde9c181341d` | fix(ui): enable Send when either destination or files change (#13) | [46284898735](https://github.com/SakibShahariar/Viloja/actions/runs/46284898735) | **green** |  |
+| 2026-11-29 | `80b3dc76adb9de149b05c20b14702fa2a90db552` | fix(valent): call share.uris directly with exact D-Bus parameters (#13) | [46286447491](https://github.com/SakibShahariar/Viloja/actions/runs/46286447491) | **green** |  |
+| 2026-11-29 | `1e2abe0c6e6b3ffc95dc0cf33cc8743dc26016b5` | style(ui): reduce repeated limitation text and use empty states (#13) | [46286942790](https://github.com/SakibShahariar/Viloja/actions/runs/46286942790) | **green** |  |
+| 2026-11-29 | `150df10d31a5ab4c74b9287dd199f40cb32b8bae` | docs(poc): record in-app send success and stuck-batch cancellation (#1) | [46289275335](https://github.com/SakibShahariar/Viloja/actions/runs/46289275335) | **green** |  |
+| 2026-11-29 | `5e639cf06cbfdad3a963b40f76557c7d42df3446` | style(ui): use Adw rows instead of GTK text view and icon widgets | [46290516395](https://github.com/SakibShahariar/Viloja/actions/runs/46290516395) | **green** |  |
+| 2026-11-29 | `bfa9f6852596db08545d71fc71d2c4e80940e1dd` | fix(ui): clear file selection after a submitted send (#13) | [46291568370](https://github.com/SakibShahariar/Viloja/actions/runs/46291568370) | **green** |  |
+| 2026-11-29 | `fe3f0bae3614ee310ed607ea284cfab11b8761ab` | style(ui): hide empty icons in the header view switcher | [46292433458](https://github.com/SakibShahariar/Viloja/actions/runs/46292433458) | **green** |  |
+| 2026-11-29 | `c089600ffec87d841da05220f1d9c9387f78b6bc` | style(ui): use labels-only inline view switcher in header | [46293737962](https://github.com/SakibShahariar/Viloja/actions/runs/46293737962) | **red** | See grouped red-cross investigation below. |
+| 2026-11-29 | `7a73de66f3ca7a0f2e92e25e1d07aba01eba1ca4` | fix(ui): replace header switcher with text-only tabs | [46294475950](https://github.com/SakibShahariar/Viloja/actions/runs/46294475950) | **green** |  |
+| 2026-11-29 | `d173428511a6a9d705201841741a84bb7a441ead` | style(ui): mark active tab with suggested-action for primary color | [46296338317](https://github.com/SakibShahariar/Viloja/actions/runs/46296338317) | **green** |  |
+| 2026-11-30 | `e1a0830815b33e273d963feb5810a400f44b069f` | docs(poc): record inbound D-Bus observability finding (#1) | [46358957268](https://github.com/SakibShahariar/Viloja/actions/runs/46358957268) | **green** |  |
+| 2026-11-30 | `d9f08aa29dc008d89ea476991c770a27865ebca6` | test(poc): add rquickshare harness with verified send and inbound approval (#2) | [46369644764](https://github.com/SakibShahariar/Viloja/actions/runs/46369644764) | **green** |  |
+| 2026-11-30 | `beee70c0a434f01705ba71c5958b3b26d9f554b1` | test(poc): add reject/cancel controls and record cleanup blocker (#2) | [46371867256](https://github.com/SakibShahariar/Viloja/actions/runs/46371867256) | **green** |  |
+| 2026-11-30 | `4ad2e354fd03ec4bf37ee2d1c1e9e4adcb718107` | test(poc): mitigate rqs partial-file cleanup and report upstream (#2) | [46404849392](https://github.com/SakibShahariar/Viloja/actions/runs/46404849392) | **green** |  |
+| 2026-11-30 | `21c0002ce25c1753ec275632bf0fda0410d4beac` | docs(poc): record revalidated partial-file cleanup mitigation (#2) | [46406945180](https://github.com/SakibShahariar/Viloja/actions/runs/46406945180) | **green** |  |
+| 2026-11-30 | `53187cff08e4da1f2f3932da6fbf581454f926af` | docs(deps): record rquickshare AGPL blocker and feature comparison (#2) | [46408859383](https://github.com/SakibShahariar/Viloja/actions/runs/46408859383) | **green** |  |
+| 2026-11-30 | `76a38a14deba9400d6347a09e97ec78af450e8e0` | deps(poc): vendor patched rqs_lib without AGPL/MPL crates (#2) | [46412783105](https://github.com/SakibShahariar/Viloja/actions/runs/46412783105) | **green** |  |
+| 2026-11-30 | `01b793b52b99b817a54821f32460864b8993ee74` | docs(poc): record disconnect/restart recovery and clean shutdown (#2) | [46417088494](https://github.com/SakibShahariar/Viloja/actions/runs/46417088494) | **green** |  |
+| 2026-11-30 | `321d21ea0a64fe5f3032507772c539bce2366bba` | feat(quickshare): add independent outbound Quick Share adapter | [46419486560](https://github.com/SakibShahariar/Viloja/actions/runs/46419486560) | **red** | See grouped red-cross investigation below. |
+| 2026-11-30 | `eb69e59ecb1d92413daf21d3de1635399d98fd1a` | fix(ci): install libdbus-1-dev for rqs_lib dependency | [46419925560](https://github.com/SakibShahariar/Viloja/actions/runs/46419925560) | **red** | See grouped red-cross investigation below. |
+| 2026-11-30 | `43ee0c5ae8e98a5c52d528e30f0bb56afa2f9aab` | fix(deny): use cargo-deny crate@version exception syntax | [46420393053](https://github.com/SakibShahariar/Viloja/actions/runs/46420393053) | **red** | See grouped red-cross investigation below. |
+| 2026-11-30 | `0cd19b1ce9026dc54ee99ebe2f14d4f79d1da9f2` | fix(deps): satisfy cargo-deny for the Quick Share adapter | [46421549305](https://github.com/SakibShahariar/Viloja/actions/runs/46421549305) | **red** | See grouped red-cross investigation below. |
+| 2026-11-30 | `6f8c033761c49e0afe962fd580fb647654289a9c` | fix(deny): remove unsupported advisory expiry key | [46422005399](https://github.com/SakibShahariar/Viloja/actions/runs/46422005399) | **green** |  |
+| 2026-11-30 | `c80d2ad6713b5d812bca4e9a22322cdb48f0d54f` | fix(ui): make capability pairing text backend-neutral | [46423366738](https://github.com/SakibShahariar/Viloja/actions/runs/46423366738) | **green** |  |
+| 2026-11-30 | `9ee637d7974341556a8740ea4aded4846129e1a4` | refactor(ui): start all backends and route sends by backend id | [46427442547](https://github.com/SakibShahariar/Viloja/actions/runs/46427442547) | **green** |  |
+| 2026-11-30 | `7834aeb93de2cbd03bb1f965c0d0439e37e6ff18` | feat(ui): label device rows with discovering backend | [46435139501](https://github.com/SakibShahariar/Viloja/actions/runs/46435139501) | **green** |  |
+| 2026-11-30 | `28a429b92fc957096b8ac11175b6368b3cb92195` | docs: record in-app Quick Share send verification | [46436433726](https://github.com/SakibShahariar/Viloja/actions/runs/46436433726) | **green** |  |
+| 2026-11-30 | `8ab3e56825f79b1e7efe14fe97de27829bf267a2` | feat(ui): add in-page device picker to Send files | [46441423858](https://github.com/SakibShahariar/Viloja/actions/runs/46441423858) | **green** |  |
+| 2026-11-30 | `4554e255f99a9c7d07918eb885753b6e6ca652ac` | fix(quickshare): use address when endpoint name is missing | [46443113521](https://github.com/SakibShahariar/Viloja/actions/runs/46443113521) | **green** |  |
+| 2026-11-30 | `a6bf2a6705b7737d918a5202f163d7d5d1c744a9` | style(ui): show backend in device row title | [46444129060](https://github.com/SakibShahariar/Viloja/actions/runs/46444129060) | **green** |  |
+| 2026-11-30 | `2a94690501ca0bdf30c1a309f00359e7e0a0ddd4` | feat(ui): show spinner while a send request is submitted | [46446819930](https://github.com/SakibShahariar/Viloja/actions/runs/46446819930) | **green** |  |
+| 2026-11-30 | `2d2d67ef1019e0f7127c2290f96f68ded7da770a` | feat(quickshare): show real transfer progress in the UI | [46452628163](https://github.com/SakibShahariar/Viloja/actions/runs/46452628163) | **green** |  |
+| 2026-12-01 | `d6623a28d13b3e9f7970c2e33230b6d0560a8efe` | refactor(ui): make Send files a single transfer workspace | [46576937684](https://github.com/SakibShahariar/Viloja/actions/runs/46576937684) | **green** |  |
+| 2026-12-02 | `78fd0ebfb49d9ae07f631e90de66c89a5e957587` | refactor(ui): rebuild Send files as a transfer workspace | [46809759782](https://github.com/SakibShahariar/Viloja/actions/runs/46809759782) | **green** |  |
+| 2026-12-02 | `1a8fcc14ea06bae6e14f0c9c61e1a597ed0d3480` | refactor(ui): turn Nearby into a clean scanner view | [46818733750](https://github.com/SakibShahariar/Viloja/actions/runs/46818733750) | **green** |  |
+| 2026-12-03 | `006320882dffe8473712b81a3c2914418f4b86f6` | docs(ui): add UI/UX redesign brief | [47144377782](https://github.com/SakibShahariar/Viloja/actions/runs/47144377782) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `781bf9ca7b6586cfcb4df7b004df71e09f6e03a2` | docs(ui): link redesign brief from README | [47144395971](https://github.com/SakibShahariar/Viloja/actions/runs/47144395971) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `4b88ce4dfb7bf93945df6292b40afe5704d1c66b` | style(ui): refine Viloja visual hierarchy | [47146180321](https://github.com/SakibShahariar/Viloja/actions/runs/47146180321) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `afe8f14e2a66c4ae44f6bf6696e8a54eeb79c988` | feat(ui): improve nearby and send device cards | [47146238171](https://github.com/SakibShahariar/Viloja/actions/runs/47146238171) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `23e40a62d22ec60e1f4f52a0ab2a19dfa4e5c48c` | feat(ui): show live transfer activity | [47146280910](https://github.com/SakibShahariar/Viloja/actions/runs/47146280910) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `2d9b4c72b8612a832527a51a56dff5f8e4cc2b05` | fix(ui): borrow transfer states when rendering activity | [47146347368](https://github.com/SakibShahariar/Viloja/actions/runs/47146347368) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `b4b6654d7cdb278c5e1dbebd54e8a2b320c6d1cb` | fix(ui): select send destination before submitting | [47146503982](https://github.com/SakibShahariar/Viloja/actions/runs/47146503982) | **red** | See grouped red-cross investigation below. |
+| 2026-12-03 | `6e2a9b19cd02171b6faa402975706ccc3c120e0f` | fix(ui): keep send handler reusable after transfer updates | [47146875880](https://github.com/SakibShahariar/Viloja/actions/runs/47146875880) | **red** | See grouped red-cross investigation below. |
+| 2026-12-04 | `cc55ef837a2e5f8bd9ce91c3470b4d07e1bf4e5d` | fix(deps): unyank pin-project-lite to restore CI | [47286655349](https://github.com/SakibShahariar/Viloja/actions/runs/47286655349) | **green** |  |
+| 2026-12-05 | `4c8e6703641b55f66f0108dc40798c89362ca26f` | feat(ui): redesign workspace navigation and settings page | [47480461307](https://github.com/SakibShahariar/Viloja/actions/runs/47480461307) | **green** |  |
+| 2026-12-05 | `baaf618a0b02704c52ea7d4beebd5cfc99baf18e` | fix(ui): keep backend settings in a single preferences group | [47480481033](https://github.com/SakibShahariar/Viloja/actions/runs/47480481033) | **green** |  |
+| 2026-12-05 | `4afdd1bc458302e0447a5762bb7363fd9aad1186` | docs(ui): record first workspace redesign implementation | [47480502799](https://github.com/SakibShahariar/Viloja/actions/runs/47480502799) | **green** |  |
+| 2026-12-07 | `a06238f95a8047b3e839def80b34dc3770da2050` | feat(quickshare): add explicit-approval inbound transfers | [47832766786](https://github.com/SakibShahariar/Viloja/actions/runs/47832766786) | **green** |  |
+| 2026-12-08 | `2f642102fe16b26338daad827571512c1c99acad` | fix(quickshare): harden transfer correlation and inbound file handling | [48087714155](https://github.com/SakibShahariar/Viloja/actions/runs/48087714155) | **red** | See grouped red-cross investigation below. |
+| 2026-12-08 | `bfc6332a9fa4d782c0f0738f93fcd8746ddf6d98` | docs: align packaging and security notes with current adapters | [48087994475](https://github.com/SakibShahariar/Viloja/actions/runs/48087994475) | **red** | See grouped red-cross investigation below. |
+| 2026-12-08 | `4e2167ee5d8c0e5efe78bb7f96d0c0d5d9f9502f` | fix(quickshare): complete vendored receiver file model | [48088143499](https://github.com/SakibShahariar/Viloja/actions/runs/48088143499) | **pending** | Pending but superseded by green descendant 015415d0 (48089165822). |
+| 2026-12-08 | `ca1fbff9c9e226d892365f824ad58f50456875a6` | docs: update architecture and dependency audit | [48088381362](https://github.com/SakibShahariar/Viloja/actions/runs/48088381362) | **red** | See grouped red-cross investigation below. |
+| 2026-12-08 | `de3fbbffbbb4d89cc0249963be35d14a6794ded3` | docs(quickshare): document vendored receiver hardening | [48088453835](https://github.com/SakibShahariar/Viloja/actions/runs/48088453835) | **red** | See grouped red-cross investigation below. |
+| 2026-12-08 | `f22375bc5f7e263ab12a456f1ebf5511e0d22d73` | fix(deps): refresh yanked pin-project-lite lockfile entry | [48088844318](https://github.com/SakibShahariar/Viloja/actions/runs/48088844318) | **pending** | Pending but superseded by green descendant 015415d0 (48089165822). |
+| 2026-12-08 | `015415d098cca4671de83d92b6e3fe3e77ad083c` | fix(ui): restore incoming approval flow and recent workspace work | [48089165822](https://github.com/SakibShahariar/Viloja/actions/runs/48089165822) | **green** |  |
+| 2026-12-08 | `6e80ef24a02d66a454edf508c79b1123f772a06d` | feat(ui): retry failed transfers from retained file selections | [48089700408](https://github.com/SakibShahariar/Viloja/actions/runs/48089700408) | **green** |  |
+| 2026-12-08 | `f8a8d96af8742645261be0c5cf7f8d89770eaa4d` | fix(quickshare): save received files in the user downloads folder | [48090361976](https://github.com/SakibShahariar/Viloja/actions/runs/48090361976) | **green** |  |
+| 2026-12-08 | `2d56306ccbac07641f4ac6be7d3064569802ec20` | docs: document persistent receive destination | [48090485877](https://github.com/SakibShahariar/Viloja/actions/runs/48090485877) | **green** |  |
+| 2026-12-08 | `86b5ab331ab7c5087b09c85cbb2d722f2a3bad85` | docs: reconcile Valent POC status with closed issue | [48090651499](https://github.com/SakibShahariar/Viloja/actions/runs/48090651499) | **green** |  |
+| 2026-12-08 | `bd100806bd0cb3725e58d074138f108089ada39c` | feat(ui): disclose unavailable Quick Share digest verification | [48090840695](https://github.com/SakibShahariar/Viloja/actions/runs/48090840695) | **green** |  |
+| 2026-12-08 | `f141188e1ed15c4c7483614a6b6fc6e6ad6dbe4d` | fix(transfers): expose retryability in failed transfer states | [48091303844](https://github.com/SakibShahariar/Viloja/actions/runs/48091303844) | **green** |  |
+| 2026-12-08 | `c4c31ed3dbc7cb966e005f6dbbb12fd02c220e4e` | test(ui): cover retryable transfer failure gating | [48091470651](https://github.com/SakibShahariar/Viloja/actions/runs/48091470651) | **green** |  |
+| 2026-12-08 | `121f148d4b3ae000f5f6dacce1bd5b2fac0f886f` | docs: clarify retryability and integrity status semantics | [48091575256](https://github.com/SakibShahariar/Viloja/actions/runs/48091575256) | **pending** | Pending but superseded by green descendant c7a664e9 (48092777273). |
+| 2026-12-08 | `c7a664e97fd417c47b89e9263e383a641a1b8ee7` | build(rpm): declare D-Bus headers and validate spec syntax | [48092777273](https://github.com/SakibShahariar/Viloja/actions/runs/48092777273) | **green** |  |
+| 2026-12-08 | `2fa77acfdef7e96dfe99b134295344af219375e7` | fix(ui): retain retryable submission failures in transfer activity | [48093017340](https://github.com/SakibShahariar/Viloja/actions/runs/48093017340) | **pending** | Current head at review time; run pending at Install GTK development libraries. Carry forward. |
+
+#### Red-cross investigations and verified resolutions
+
+- **Header switcher / CI platform version:** `c089600ffec87d841da05220f1d9c9387f78b6bc`, run [46293737962](https://github.com/SakibShahariar/Viloja/actions/runs/46293737962), failed because the CI image exposed an older libadwaita API than the code used. The header switcher was replaced with compatible text-only tabs in `7a73de66f3ca7a0f2e92e25e1d07aba01eba1ca4`; run [46294475950](https://github.com/SakibShahariar/Viloja/actions/runs/46294475950) passed.
+- **Quick Share system dependency and cargo-deny setup:** `321d21ea0a64fe5f3032507772c539bce2366bba`, `eb69e59ecb1d92413daf21d3de1635399d98fd1a`, `43ee0c5ae8e98a5c52d528e30f0bb56afa2f9aab`, and `0cd19b1ce9026dc54ee99ebe2f14d4f79d1da9f2` failed in sequence while the new adapter's D-Bus system dependency and cargo-deny policy were being configured. The final policy correction removed an unsupported advisory-expiry key in `6f8c033761c49e0afe962fd580fb647654289a9c`; run [46422005399](https://github.com/SakibShahariar/Viloja/actions/runs/46422005399) passed.
+- **UI redesign / dependency graph:** `006320882dffe8473712b81a3c2914418f4b86f6`, `781bf9ca7b6586cfcb4df7b004df71e09f6e03a2`, `4b88ce4dfb7bf93945df6292b40afe5704d1c66b`, `afe8f14e2a66c4ae44f6bf6696e8a54eeb79c988`, `23e40a62d22ec60e1f4f52a0ab2a19dfa4e5c48c`, `2d9b4c72b8612a832527a51a56dff5f8e4cc2b05`, `b4b6654d7cdb278c5e1dbebd54e8a2b320c6d1cb`, and `6e2a9b19cd02171b6faa402975706ccc3c120e0f` had CI failures during the visual refactor and a yanked `pin-project-lite` lockfile resolution. The lockfile was refreshed in `cc55ef837a2e5f8bd9ce91c3470b4d07e1bf4e5d`, and the later workspace refactor completed successfully in `4c8e6703641b55f66f0108dc40798c89362ca26f`; run [47480461307](https://github.com/SakibShahariar/Viloja/actions/runs/47480461307) passed.
+- **Receiver correlation/file-model compile regressions:** `2f642102fe16b26338daad827571512c1c99acad` and its documentation descendant `bfc6332a9fa4d782c0f0738f93fcd8746ddf6d98` failed because two outbound `InternalFileInfo` initializers omitted `final_url` and the manager reused `si.id` after moving it. The correction is in `4e2167ee5d8c0e5efe78bb7f96d0c0d5d9f9502f`; its own run remained pending, but the same code was included in green run [48089165822](https://github.com/SakibShahariar/Viloja/actions/runs/48089165822).
+- **Yanked lockfile entry:** `ca1fbff9c9e226d892365f824ad58f50456875a6` and `de3fbbffbbb4d89cc0249963be35d14a6794ded3` failed cargo-deny because `pin-project-lite 0.2.18` had been yanked. The lockfile was refreshed to 0.2.19 in `f22375bc5f7e263ab12a456f1ebf5511e0d22d73`; although that commit's own run remained pending, the updated lockfile passed cargo-deny in green run [48089165822](https://github.com/SakibShahariar/Viloja/actions/runs/48089165822).
+
+#### Pending and unavailable follow-up
+
+- `4e2167ee5d8c0e5efe78bb7f96d0c0d5d9f9502f` run 48088143499, `f22375bc5f7e263ab12a456f1ebf5511e0d22d73` run 48088844318, and `121f148d4b3ae000f5f6dacce1bd5b2fac0f886f` run 48091575256 remained pending in the Actions API but are superseded by green descendants listed above.
+- Current head `2fa77acfdef7e96dfe99b134295344af219375e7`, run [48093017340](https://github.com/SakibShahariar/Viloja/actions/runs/48093017340), is pending. It contains immediate send-submission failure retention; do not treat that change as CI-verified until this run completes.
+- Commit `bd3329b88f3d480b7580a66d7cbabe400c2b7fb1` had no matching workflow run in the retrieved Actions history and remains **unavailable**, not green.

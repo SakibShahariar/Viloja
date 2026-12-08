@@ -61,6 +61,17 @@ Viloja now also carries application integration and safety changes in the vendor
 
 The pinned graph observed during the 2026-11-30 review contained 220 packages after the dependency substitutions. With default features disabled, `bluer` is absent but `btleplug` remains compiled because the pinned revision declares it unconditionally. No Bluetooth controller was available for runtime testing. Viloja does not claim Bluetooth file-transfer support.
 
+## Fedora RPM system build requirements
+
+The RPM spec declares the native build requirements used by the application and vendored Quick Share adapter:
+
+- `rust` and `cargo` for the Rust application.
+- `protobuf-compiler` for the vendored protocol code.
+- `pkgconfig(dbus-1)` for the `libdbus-sys` system binding used by the vendored adapter.
+- `pkgconfig(gtk4)` and `pkgconfig(libadwaita-1)` for the GNOME application.
+
+CI runs `rpmspec -P packaging/viloja.spec` to validate spec syntax and metadata. This does not build or install an RPM; Fedora 45 `rpmbuild` and desktop-install validation remain tracked by issue #27.
+
 ## Automated and manual review limits
 
 The RustSec advisory check detects published advisories and cargo-deny maintenance/yank notices. It does not review upstream governance, protocol security, peer identity, transport encryption, or the security of vendored source. The Quick Share protocol and Valent runtime service require separate manual review.
