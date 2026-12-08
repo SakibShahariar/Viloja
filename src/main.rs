@@ -1816,7 +1816,10 @@ fn build_ui(app: &adw::Application) {
                             "Request {} submitted. Confirm delivery on the receiving device.",
                             id.0
                         ));
-                        if let Some(device) = known_devices.borrow().get(&selection.device).cloned()
+                        if let Some(device) = known_devices
+                            .borrow()
+                            .get(&selection.device)
+                            .cloned()
                         {
                             upsert_transfer(
                                 &transfers,
