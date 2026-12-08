@@ -1845,53 +1845,62 @@ fn build_ui(app: &adw::Application) {
                                 &activity_rows,
                                 &transfers.borrow(),
                             );
-                        }
                     }
                     Err(error) => {
                         let message = error.user_message().to_string();
                         let retryable = error.retryable;
                         result.set_subtitle(&message);
-                        if let Some(device) = known_devices.borrow().get(&selection.device).cloned()
-                        {
-                            let id = backend::TransferId(format!(
-                                "{}-submission-error-{}",
-                                selection.backend.0,
-                                NEXT_SUBMISSION_FAILURE_ID.fetch_add(1, Ordering::Relaxed)
-                            ));
-                            if retryable {
-                                retry_requests.borrow_mut().insert(
-                                    id.clone(),
-                                    (selection_for_retry, files_for_retry),
-                                );
-                            }
-                            upsert_transfer(
-                                &transfers,
-                                backend::TransferSnapshot {
-                                    id,
-                                    backend: device.backend.clone(),
-                                    device,
-                                    direction: backend::TransferDirection::Outgoing,
-                                    state: backend::TransferState::Failed {
-                                        reason: message,
-                                        retryable,
-                                    },
-                                    bytes_transferred: 0,
-                                    total_bytes: None,
-                                },
-                            );
-                            render_recent_transfers(
-                                &recent_group,
-                                &recent_rows,
-                                &transfers.borrow(),
-                                &retry_requests,
-                                &retry_callback,
-                            );
-                            render_transfer_activity(
-                                &activity_group,
-                                &activity_rows,
-                                &transfers.borrow(),
+                        let device = known_devices
+                            .borrow()
+                            .get(&selection.device)
+                            .cloned()
+                            .unwrap_or_else(|| backend::Device {
+                                id: selection.device.clone(),
+                                backend: selection.backend.clone(),
+                                name: "Selected device".into(),
+                                device_type: backend::DeviceType::Unknown,
+                                pairing_state: backend::PairingState::Unpaired,
+                                paired: false,
+                                reachable: false,
+                            });
+                        let id = backend::TransferId(format!(
+                            "{}-submission-error-{}",
+                            selection.backend.0,
+                            NEXT_SUBMISSION_FAILURE_ID.fetch_add(1, Ordering::Relaxed)
+                        ));
+                        if retryable {
+                            retry_requests.borrow_mut().insert(
+                                id.clone(),
+                                (selection_for_retry, files_for_retry),
                             );
                         }
+                        upsert_transfer(
+                            &transfers,
+                            backend::TransferSnapshot {
+                                id,
+                                backend: device.backend.clone(),
+                                device,
+                                direction: backend::TransferDirection::Outgoing,
+                                state: backend::TransferState::Failed {
+                                    reason: message,
+                                    retryable,
+                                },
+                                bytes_transferred: 0,
+                                total_bytes: None,
+                            },
+                        );
+                        render_recent_transfers(
+                            &recent_group,
+                            &recent_rows,
+                            &transfers.borrow(),
+                            &retry_requests,
+                            &retry_callback,
+                        );
+                        render_transfer_activity(
+                            &activity_group,
+                            &activity_rows,
+                            &transfers.borrow(),
+                        );
                     }
                 }
                 spinner.set_visible(false);
