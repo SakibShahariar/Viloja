@@ -517,7 +517,11 @@ fn render_send_devices(
                 transfer.progress_percent().map(|percent| {
                     format!(
                         "{} · {}%",
-                        transfer_description(&transfer.backend, &transfer.direction, &transfer.state),
+                        transfer_description(
+                            &transfer.backend,
+                            &transfer.direction,
+                            &transfer.state
+                        ),
                         percent
                     )
                 })
@@ -610,10 +614,16 @@ fn transfer_state_description(state: &backend::TransferState) -> String {
             let safe_reason = match reason.as_str() {
                 "Peer disconnected" => "Peer disconnected",
                 "Device is no longer available" => "Device unavailable",
-                "Quick Share could not queue the send request" => "Could not queue the send request",
-                "Quick Share could not submit the decision" => "Could not submit the incoming-transfer decision",
+                "Quick Share could not queue the send request" => {
+                    "Could not queue the send request"
+                }
+                "Quick Share could not submit the decision" => {
+                    "Could not submit the incoming-transfer decision"
+                }
                 "Quick Share stopped during reception" => "Quick Share stopped during reception",
-                "Quick Share stopped before the transfer completed" => "Quick Share stopped before completion",
+                "Quick Share stopped before the transfer completed" => {
+                    "Quick Share stopped before completion"
+                }
                 _ => "Check the device and try again",
             };
             format!("Failed · {safe_reason}")
@@ -1816,10 +1826,7 @@ fn build_ui(app: &adw::Application) {
                             "Request {} submitted. Confirm delivery on the receiving device.",
                             id.0
                         ));
-                        if let Some(device) = known_devices
-                            .borrow()
-                            .get(&selection.device)
-                            .cloned()
+                        if let Some(device) = known_devices.borrow().get(&selection.device).cloned()
                         {
                             upsert_transfer(
                                 &transfers,
@@ -1845,6 +1852,7 @@ fn build_ui(app: &adw::Application) {
                                 &activity_rows,
                                 &transfers.borrow(),
                             );
+                        }
                     }
                     Err(error) => {
                         let message = error.user_message().to_string();
@@ -1869,10 +1877,9 @@ fn build_ui(app: &adw::Application) {
                             NEXT_SUBMISSION_FAILURE_ID.fetch_add(1, Ordering::Relaxed)
                         ));
                         if retryable {
-                            retry_requests.borrow_mut().insert(
-                                id.clone(),
-                                (selection_for_retry, files_for_retry),
-                            );
+                            retry_requests
+                                .borrow_mut()
+                                .insert(id.clone(), (selection_for_retry, files_for_retry));
                         }
                         upsert_transfer(
                             &transfers,
