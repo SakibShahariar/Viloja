@@ -1,97 +1,82 @@
 # Dependency and license audit
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-12-08
 
-This document records the current dependency policy and known adoption gates. It is an engineering audit, not legal advice.
+This is an engineering dependency and licensing review, not legal advice.
 
-## Viloja's own license
+## Viloja license
 
-The root \`LICENSE\` file contains the complete GNU General Public License version 3 text. \`README.md\` and the \`license\` field in \`Cargo.toml\` both declare Viloja as \`GPL-3.0-or-later\`. Earlier revisions of this document described the license as an unresolved placeholder; that statement is outdated and must not be used to block packaging under the declared license. The \`publish = false\` setting means Viloja is not published as a crates.io library; it does not change the application's license or forbid distributing binaries.
+The root `LICENSE`, `Cargo.toml`, README, desktop metadata, and RPM spec declare Viloja as `GPL-3.0-or-later`. The complete GPLv3 text is checked in. `publish = false` means the application is not published as a crates.io library; it does not prevent distributing the application under its declared license.
 
 ## Direct Rust dependencies
 
-The manifest currently declares these direct dependencies:
+The application manifest declares:
 
-| Manifest name | Crate name | Version requirement | Version observed in CI on 2026-10-30 | Crate license | Source |
-| --- | --- | --- | --- | --- | --- |
-| \`adw\` | \`libadwaita\` | \`0.7\` | \`0.7.2\` | MIT | crates.io |
-| \`gio\` | \`gio\` | \`0.20\` | \`0.20.12\` | MIT | crates.io |
-| \`glib\` | \`glib\` | \`0.20\` | \`0.20.12\` | MIT | crates.io |
-| \`gtk\` | \`gtk4\` | \`0.9\` | \`0.9.7\` | MIT | crates.io |
+| Manifest name | Package | Version requirement | Role |
+|---|---|---:|---|
+| `adw` | `libadwaita` | `0.7` | GNOME/libadwaita UI |
+| `gio` | `gio` | `0.20` | D-Bus and GIO integration |
+| `glib` | `glib` | `0.20` | GLib main-context integration |
+| `gtk` | `gtk4` | `0.9` | GTK application UI |
+| `rqs_lib` | vendored `rqs_lib` | `0.11.5` | Quick Share protocol adapter |
+| `tokio` | `tokio` | `1.43` | Quick Share worker runtime |
 
-The resolved versions above were observed in the 2026-10-30 GitHub Actions build and in the locally reviewed \`Cargo.lock\` generated on 2026-11-29. The lockfile is now tracked, so the transitive graph is pinned for reproducible builds. Regenerate and review it when dependency requirements change; the CI audit runs against the committed graph.
+`Cargo.lock` pins the resolved dependency graph. Re-run the automated audit whenever the manifest, lockfile, vendored source, or source allowlist changes.
 
-Package metadata and license references:
-- [libadwaita 0.7.2](https://docs.rs/crate/libadwaita/0.7.2)
-- [gio 0.20.12](https://docs.rs/crate/gio/0.20.12)
-- [glib 0.20.12](https://docs.rs/crate/glib/0.20.12)
-- [gtk4 0.9.7](https://docs.rs/crate/gtk4/0.9.7)
+## Machine-enforced policy
 
-## Automated policy
+`deny.toml` is authoritative. CI runs `cargo-deny check --all-features`.
 
-The root \`deny.toml\` is the machine-enforced dependency policy. GitHub Actions runs \`cargo-deny\` after Cargo has resolved the graph. The unpublished Viloja workspace package is excluded from third-party dependency license evaluation via \`[licenses.private] ignore = true\`; its own license remains unresolved and distribution remains blocked as described above.
+- Allowed dependency licenses: Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, MIT, and Unicode-3.0.
+- Unknown license expressions fail for third-party dependencies.
+- Wildcard dependency requirements are denied; duplicate versions are warnings.
+- Unknown registries and Git sources are denied. crates.io is the only allowed registry.
+- The pinned `mdns-sd` maintainer fork is explicitly allowlisted because the vendored library uses its `register_resend` API.
+- The vendored `rqs_lib@0.11.5` has a version-scoped `GPL-3.0-only` exception. Its upstream GPL license is retained; Viloja's GPL-3.0-or-later license is compatible with selecting GPL-3.0 terms for the combined distribution.
+- `RUSTSEC-2026-0387` is explicitly ignored for the pinned `crypto-bigint` dependency because the patched 0.7.6 release requires a `p256` 0.14 API migration that breaks the pinned fork. This is a known, documented exception, not a clean advisory result. Revisit it when updating the vendored library.
+- `unmaintained = "workspace"` allows reviewed unmaintained transitive packages in the vendored graph while still applying the policy to direct dependencies.
 
-- **Licenses:** only Apache-2.0, MIT, and Unicode-3.0 (including permitted combinations of those terms) are explicitly accepted in the current dependency graph. Unknown, unrecognized, GPL, AGPL, LGPL, or other unapproved license expressions fail the check until reviewed and deliberately added.
-- **Advisories:** the RustSec advisory database is checked. Vulnerable, yanked, or unmaintained dependencies are not silently ignored.
-- **Bans:** wildcard dependency requirements are denied; duplicate versions are reported as warnings for review.
-- **Sources:** dependencies from unknown registries or Git sources are denied. The crates.io registry is the only approved source.
-- **Exceptions:** there are currently no license exceptions or ignored security advisories.
+A passing cargo-deny run means the resolved graph met this policy at that run. It is not a permanent guarantee about future versions or a substitute for manual review.
 
-The workflow output is the authoritative per-run record of the resolved transitive packages, their license findings, and advisory findings. A passing audit means the resolved graph met this policy at that run; it is not a permanent guarantee about future versions.
+## Backend integration and licensing
 
-## Backend candidates that are not dependencies
+| Integration | Boundary | License / decision |
+|---|---|---|
+| Valent | Runtime session-D-Bus integration; Viloja does not link Valent libraries | Valent remains a separate runtime application. Pairing/trust and its protocol security are delegated to the installed service. |
+| Quick Share / rquickshare | Vendored `rqs_lib` v0.11.5 | Upstream is GPL-3.0-only. The upstream LICENSE is retained; the version-scoped cargo-deny exception and vendored changes are documented. |
+| Packet | Reference only | GPL-3.0; do not copy or adopt code without a separate review. |
+| GnomeQS | Blocked reference | README declares AGPL-3.0 while the checked-in LICENSE begins with GPLv3. Do not use or copy its code until upstream clarifies the discrepancy. |
 
-These projects are research candidates only. None is currently listed in \`Cargo.toml\`.
+## Vendored rqs_lib details
 
-| Candidate | License information found | Decision |
-| --- | --- | --- |
-| [Valent](https://github.com/andyholmes/valent) | GPL-3.0-or-later, as recorded in the feasibility research | Do not link, copy, or package it until the intended integration boundary and license obligations are reviewed. |
-| [rquickshare](https://github.com/Martichou/rquickshare) | Upstream pinned `rqs_lib` v0.11.5 has a GPLv3 `LICENSE` file but no manifest `license` field. Its `sys_metrics` dependency is AGPL-3.0. The POC now uses a small vendored fork at `vendor/rqs_lib/` that replaces `sys_metrics` with the MIT-licensed `hostname` crate and replaces `directories` (MPL-2.0 via `option-ext`) with `home` (MIT/Apache). | **Adopted as an independent outbound adapter after review.** The patched graph has no AGPL or MPL packages. `deny.toml` now carries a version-scoped GPL-3.0 exception for the vendored fork and an allowlisted Git source for the maintainer's `mdns-sd` fork. Both exceptions are documented in that file. The adapter is outbound-only; inbound approval is not in Viloja. |
-| [Packet](https://github.com/nozwock/packet) | GPL-3.0, as recorded in the feasibility research | Reference only; do not reuse code before review. |
-| [GnomeQS](https://github.com/weversonl/gnome-quick-share) | Its README declares AGPL-3.0, while the checked-in \`LICENSE\` begins with the GNU GPL version 3 text. | **Blocked:** do not use or copy its code until its maintainers clarify the discrepancy and the repository's licensing is consistent. |
+The local fork began as a dependency-only patch to remove an AGPL-3.0 `sys_metrics` dependency and an MPL-2.0 `option-ext` transitive dependency:
 
-The GnomeQS discrepancy is external to Viloja and cannot be resolved by changing Viloja's files. The upstream maintainers must clarify whether AGPL-3.0 or GPL-3.0 applies. Until then, GnomeQS is not an approved source or dependency.
+- `sys_metrics` was replaced by the MIT-licensed `hostname` crate.
+- `directories` was replaced by `home`.
+- The upstream GPL license is retained and the manifest declares `GPL-3.0-only`.
+- `mdns-sd` remains sourced from the maintainer's pinned Git branch and is explicitly allowlisted.
 
-### rquickshare POC dependency details (2026-11-30)
+Viloja now also carries application integration and safety changes in the vendored receiver. These include bounded incoming request validation, exclusive private temporary-file creation, no-overwrite finalization, received-size checks, and explicit disconnect events for outbound connection failures. These are behavioral patches, not dependency-only changes; see `vendor/rqs_lib/PATCHES.md`.
 
-The upstream pinned graph initially resolved 228 packages. After the owner chose to patch out the AGPL dependency, the harness uses a small vendored fork at `vendor/rqs_lib/` and resolves 220 packages. The relevant findings are:
+The pinned graph observed during the 2026-11-30 review contained 220 packages after the dependency substitutions. With default features disabled, `bluer` is absent but `btleplug` remains compiled because the pinned revision declares it unconditionally. No Bluetooth controller was available for runtime testing. Viloja does not claim Bluetooth file-transfer support.
 
-- `rqs_lib` v0.11.5: upstream `LICENSE` is GPLv3; the vendored fork adds `license = "GPL-3.0"` to make metadata explicit. The fork changes only dependency wiring: `sys_metrics` → `hostname`, `directories` → `home`, and three hostname call sites. Its upstream LICENSE is retained.
-- `sys_metrics` v0.2.7: AGPL-3.0 upstream; **removed** from the patched graph.
-- `option-ext` v0.2.0: MPL-2.0 upstream; **removed** from the patched graph by replacing `directories` with `home`.
-- `mdns-sd` v0.10.4: Apache-2.0 OR MIT, but still sourced from a maintainer Git fork, which the current `[sources]` policy denies.
-- Feature comparison: with the upstream default features enabled, the graph adds `bluer` v0.17.4 (BlueZ/D-Bus Bluetooth support). With `default-features = false`, `bluer` is absent but `btleplug` v0.11.8 is still compiled because the pinned revision declares it unconditionally. Both configurations build on this machine; no Bluetooth controller is available to test runtime behavior.
+## Automated and manual review limits
 
-The patched fork was smoke-tested on the live peer: mDNS advertised as `Dell` and resolved the paired phone endpoint again. The vendored fork is now also a Viloja dependency for the independent Quick Share adapter. The harness remains a separate crate.
-
-The reviewed `deny.toml` changes are:
-
-- a version-scoped GPL-3.0-only license exception for `rqs_lib@0.11.5`;
-- `allow-git` for the pinned `mdns-sd` maintainer fork with `required-git-spec = "branch"`;
-- BSD-2-Clause and BSD-3-Clause added to the general allow list for transitive crates (`jni-utils`, `subtle`, and others);
-- `unmaintained = "workspace"` so transitive unmaintained crates (`chrono`, `gcc`) do not fail the check while direct dependencies still do;
-- a documented, reason-only ignore for `RUSTSEC-2026-0387` (`crypto-bigint` constant-time issues). An upgrade to the patched 0.7.6 requires a p256 0.14 API migration that breaks the pinned fork; the ignore must be revisited when the fork is updated. The CI action's cargo-deny version does not support advisory expiries, so no automatic expiry is configured.
-
-All other policy settings are unchanged. The Quick Share adapter is outbound-only; inbound approval is not in Viloja.
-
-## Maintenance and security review limits
-
-The automated advisory check detects published RustSec advisories and dependency maintenance/yank notices available to cargo-deny. It does not replace a manual review of upstream release activity, maintainer responsiveness, project governance, protocol security, or the security of code vendored outside Cargo. Reassess those factors before adopting each new backend or non-Cargo component.
+The RustSec advisory check detects published advisories and cargo-deny maintenance/yank notices. It does not review upstream governance, protocol security, peer identity, transport encryption, or the security of vendored source. The Quick Share protocol and Valent runtime service require separate manual review.
 
 ## Re-running the audit
 
-The audit runs on every push to \`main\` and every pull request through the Rust CI workflow. For a local audit against the committed graph, run:
-
-\`\`\`sh
+```sh
 cargo check --locked
 cargo deny check --all-features
-\`\`\`
+cargo test --locked --all-targets
+```
 
-When changing dependencies, inspect the complete cargo-deny output. Do not add a license exception, advisory ignore, registry, or Git source merely to make CI green; record the reason and review the affected dependency first.
+Inspect the full cargo-deny output. Do not add a license exception, advisory ignore, registry, or Git source merely to make CI green; document and review each exception first.
 
 ## Remaining gates
 
-- Keep Viloja's own license notices and distribution materials consistent with `GPL-3.0-or-later`.
-- Keep the reviewed \`Cargo.lock\` in sync with \`Cargo.toml\` and re-run the audit when dependencies change.
-- Obtain upstream clarification of GnomeQS's README/LICENSE mismatch before any GnomeQS use.
-- Reassess the license and security implications before adopting Valent, rquickshare, Packet, or another backend.
+- Reassess `RUSTSEC-2026-0387` when upgrading `rqs_lib` / `p256`.
+- Review the exact upstream Quick Share protocol revision and security implications before distribution.
+- Obtain upstream clarification of the GnomeQS README/LICENSE discrepancy before any use.
+- Keep `Cargo.lock`, `deny.toml`, this audit, and `vendor/rqs_lib/PATCHES.md` synchronized.

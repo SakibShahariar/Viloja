@@ -1,6 +1,6 @@
 # Integration proof-of-concept plan
 
-Status: planned, not yet executed. This document describes the smallest experiments to run before committing Viloja to a backend.
+Status: partially executed. Both Valent and Quick Share proof-of-concept integrations were exercised on Fedora 45 and adopted as experimental adapters. The result logs below record what was verified and what remains untested; they are not a claim of production readiness.
 
 ## Decision gates
 
@@ -96,8 +96,8 @@ Use the crate's own current example/application as the source of truth for const
 | Build/integration | Runtime dependency and D-Bus availability | Rust dependency, native system/dependency requirements |
 | Discovery | Exported paired/connected device objects | Quick Share endpoint discovery |
 | Outbound file | Share action and its signature | `SendInfo` with file payload |
-| Inbound file | Must determine D-Bus/UI/notification limitations | Accept/reject actions and download path |
-| Cancellation/error recovery | D-Bus action/service/device lifecycle | Transfer state messages and runtime cancellation |
+| Inbound file | No incoming-transfer D-Bus event was observed in the tested Valent build; Viloja receive is unavailable through this interface | Explicit approval, private temporary files, size checks, no-overwrite finalization; live-device validation still pending |
+| Cancellation/error recovery | Service/device lifecycle and submitted-only sends; no Viloja cancel action | Library state events and partial cleanup are implemented; user-facing cancellation and abnormal-shutdown validation remain open |
 | User experience | May depend on Valent being installed and configured | Can be integrated more directly in Viloja |
 | License gate | GPL-3.0-or-later compatibility review | GPL-3.0 compatibility review |
 | Router-free connectivity | Unknown until tested with the specific setup | Not established by the documented Wi-Fi-LAN path |
@@ -133,7 +133,7 @@ For each test, record:
 - Dependency and feature review: with upstream default features the graph adds `bluer` v0.17.4 (BlueZ); with `default-features = false` `bluer` is absent but `btleplug` v0.11.8 is still compiled at this pinned revision. Both configurations build; no Bluetooth controller was available for runtime testing. Upstream initially pulled AGPL-3.0 `sys_metrics` and MPL-2.0 `option-ext`; after the owner chose to patch rather than relicense Viloja, the harness uses `vendor/rqs_lib/` with `hostname` and `home` replacements. The patched graph (220 packages) has no AGPL/MPL crates and still contains the Git-forked `mdns-sd`. A live smoke test confirmed the patched fork still advertises as `Dell` and resolves the phone endpoint. Details are in `docs/DEPENDENCY_AUDIT.md`.
 - Disconnect/restart: toggling the phone's Quick Share visibility produced `ServiceRemoved`, then a new `ServiceResolved` for the same endpoint, with no crash; a subsequent `quit` produced a clean `RQS::stop()`. Transfer-level disconnect during an active transfer was not specifically tested, though an earlier crypto-handshake failure emitted `Disconnected`.
 - Result: **not tested** for abnormal SIGKILL cleanup. Adoption still requires reviewed `deny.toml` exceptions for the GPL-3.0 fork and Git-sourced `mdns-sd`.
-- Follow-up: finish the remaining harness checks before adding `rqs_lib` to Viloja's package. Keep issue #2 open.
+- Follow-up: issue #2 was subsequently closed after the adapter was adopted. The application-side receiver hardening and remaining live-device validation are tracked by issues #17, #26, and #36.
 
 ### Result log: Valent D-Bus POC (2026-11-29, partial)
 
@@ -151,7 +151,7 @@ For each test, record:
 - Result: **not tested** for rejected transfer, disconnected device, and service restart.
 - Follow-up: complete the inbound/failure-path checks in `docs/VALENT_POC_CHECKLIST.md`. Keep issue #1 open until those boxes have evidence.
 
-Until these tests pass, keep both integrations experimental and do not advertise router-free operation.
+Both integrations remain experimental until the remaining live-device and failure-path checks are recorded. Do not advertise router-free operation; the demonstrated transfers use Wi-Fi LAN.
 
 
 ## Preparing hardware investigations without claiming support

@@ -1,94 +1,89 @@
-# Architecture direction
+# Architecture and current implementation
 
-This document describes the intended boundaries. It is not a claim that these components have been implemented.
+This document describes Viloja's implemented boundaries and distinguishes them from planned capabilities. It is not a claim that every backend feature is production-ready.
 
 ## Design principles
 
 1. **One application, multiple independent backends.** Shared UI does not imply a shared wire protocol.
 2. **Capabilities are explicit.** The UI asks each backend what it can do instead of assuming feature parity.
-3. **Security decisions stay visible.** Pairing, identity verification, incoming-transfer approval, and trust state must not be hidden behind convenience abstractions.
-4. **Graceful degradation.** An unavailable backend or unsupported transport should not prevent other backends from working.
+3. **Security decisions stay visible.** Incoming transfers require user approval; trust and identity guarantees remain backend-specific.
+4. **Graceful degradation.** An unavailable backend or unsupported operation should not prevent other backends from working.
 5. **GNOME-first.** Prefer GTK4, libadwaita, GNOME platform conventions, accessibility, and system color-scheme support.
 
-## Implemented contract baseline
+## Implemented architecture
 
-The repository currently defines a Rust contract in `src/backend.rs`. It is a protocol-independent starting point, not a production backend and not yet the interface consumed by the GTK pages.
+### Application and shared contract
 
-The contract currently provides:
+- `src/main.rs` owns the GTK4/libadwaita window, navigation, device and transfer presentation, and user actions.
+- `src/backend.rs` defines the protocol-independent `SharingBackend` contract, backend/device/transfer identifiers, capabilities, lifecycle states, transfer snapshots, and typed errors.
+- `src/backends/mod.rs` constructs the registered adapters. The GTK layer does not instantiate protocol implementations directly.
+- Backends publish device, incoming-request, state, and transfer events through the shared event channel. The UI routes a selected device's send operation to the backend that discovered it.
+- Operations return boxed futures so D-Bus, filesystem, and network work can be asynchronous without blocking GTK. The Valent adapter remains main-context-bound; Quick Share owns a Tokio runtime on a dedicated worker thread.
 
-- `BackendId`, `DeviceId`, and `TransferId` identifiers, with device and transfer IDs scoped to a backend.
-- `Device` metadata, device type, paired/reachable flags, and explicit backend capabilities.
-- `BackendState` values for unavailable, stopped, starting, running, stopping, and failed states.
-- `BackendEvent` variants for backend state, device discovery/update/loss, incoming requests, and transfer updates.
-- `TransferSnapshot` with direction, lifecycle state, byte counts, and a bounded optional percentage.
-- `SharingBackend` operations for start/stop, pairing/unpairing, outgoing requests, incoming decisions, and cancellation. Each operation returns an object-safe boxed future so adapters can await D-Bus, filesystem, or network work without blocking GTK; futures are not required to be `Send`, allowing main-context-bound GIO adapters.
+### Valent D-Bus adapter
 
-### Current Valent protocol boundary
+`src/backends/valent.rs` owns the Valent service and ObjectManager identifiers, asynchronous session-bus acquisition, device decoding, signal subscriptions, service watching, and the outbound action call.
 
-The current discovery prototype keeps Valent-specific D-Bus identifiers, ObjectManager calls, device decoding, signal subscriptions, and service-name watching in `src/backends/valent.rs`. The GTK application in `src/main.rs` obtains adapters only through the backend-neutral factory in `src/backends/mod.rs` and drives them through the shared `SharingBackend` contract; no protocol-specific adapter is constructed in the application layer. This is still one experimental adapter, not a validated multi-backend runtime.
+- Discovery and paired/connected state decoding were tested against Valent 1.0.0.alpha.49.
+- Outbound sends activate the runtime-observed `share.uris` action with file URIs.
+- The tested D-Bus interface exposes no transfer progress or completion event. Viloja therefore reports a Valent send as submitted, not completed.
+- Pairing and trust are managed by Valent.
+- Incoming-transfer events were not observed through the tested D-Bus interface; the adapter does not advertise receive capability.
+- Live GNOME responsiveness, service restart, and remaining failure-path checks are still required.
 
-Valent discovery and an outbound file-send operation are implemented through the shared adapter. The send operation activates the runtime-verified `share.uris` D-Bus action with an `as` parameter of `file://` URIs. A second, independent Quick Share adapter uses a patched local `rqs_lib` fork on its own Tokio thread and exposes only the verified outbound send path. All registered adapters are started, and the UI stores each device selection with its backend ID so a send is routed to the adapter that discovered it. Pairing remains delegated to Valent; receiving, cancellation, and transfer history remain unavailable in both adapters. The Quick Share adapter consumes `ack_bytes`/`total_bytes` from the library and emits `TransferUpdated`, so UI progress is real; Valent exposes no comparable events and remains submitted-only. Do not advertise unsupported actions.
+### Quick Share adapter
 
-### Contract semantics
+`src/backends/quickshare.rs` integrates the locally patched `vendor/rqs_lib` implementation.
+
+- mDNS discovery and outbound sends are handled by the library on a dedicated Tokio worker.
+- Outgoing transfer events use the peer endpoint identifier supplied by the library, not a unique transfer identifier. Viloja keeps a FIFO queue per peer so terminal/progress events cannot overwrite a previous local transfer ID. The vendored manager currently processes outbound sends serially; this does not claim simultaneous network transfers.
+- Incoming TCP peers are correlated separately from outgoing endpoints. Incoming requests require explicit Accept/Reject approval.
+- The receiver rejects unsafe names, empty or oversized requests, and requests exceeding the configured file-count/aggregate-size limits.
+- Accepted files are created as exclusive mode-0600 temporary files in a mode-0700 application directory. The receiver checks the advertised byte length and syncs the file before publishing it with a same-directory hard link that cannot overwrite an existing destination.
+- Exact temporary basenames are tracked for cleanup after failure, remote cancellation/disconnect, and application shutdown.
+- The adapter reports library-provided byte progress and terminal states.
+- Cryptographic digest verification, user-configurable receive destination, user-facing cancellation, resume, transfer history, and router-free transports are not implemented.
+
+The receive path is source-level hardened and unit-tested, but it still requires live Android/Fedora validation. A byte-count match is not a cryptographic integrity check.
+
+## Contract semantics
 
 - A backend must publish state changes and device/transfer events through the supplied event sender.
-- Backend errors carry a typed category and retryability flag. UI-facing messages are fixed, safe summaries; raw backend details remain diagnostic-only and must not be displayed or copied into privacy-safe logs.
-- Lifecycle and transfer operations are asynchronous. Dropping an unpolled or in-flight operation future is cancellation, not success; adapters should release or cancel their own in-progress resources when the future is dropped.
-- A successful send request returns a transfer identifier; it does not mean the transfer completed. Completion must arrive as a terminal transfer event.
-- Incoming requests begin in `AwaitingApproval`; the UI must obtain an explicit accept/reject decision before treating them as accepted.
-- Cancellation is backend-capability-dependent. Unsupported directions and terminal transfers must return an error without fabricating a cancelled state.
-- Progress is unknown when the total is absent or zero, and must never exceed 100 percent.
+- Backend errors carry a typed category and retryability flag. UI-facing messages are fixed safe summaries; raw backend details remain diagnostic-only.
+- A successful send request returns a transfer identifier; it does not mean the transfer completed. Completion must arrive as a terminal transfer event when the backend exposes one.
+- Incoming requests begin in `AwaitingApproval`; no backend may silently auto-accept.
+- Cancellation is capability-dependent. Unsupported operations must return an error without fabricating a cancelled state.
+- Progress is unknown when the total is absent or zero and must never exceed 100 percent.
 - Backend/device/transfer identifiers must be interpreted within their backend scope.
 
-The contract tests exercise a fake implementation for these semantics. They validate the shared model and fake adapter only; they do not establish real network, device, filesystem-cleanup, or GNOME behavior.
+The fake contract tests validate the shared model only. They do not prove real network, device, filesystem, or GNOME behavior.
 
-## Proposed layers
+## Proposed layers and future work
 
-### 1. GNOME application layer
+### GNOME application layer
 
 Owns navigation, device and transfer presentation, notifications, preferences, and user-facing error messages. It should not implement protocol-specific networking.
 
-### 2. Backend interface
+### Backend interface
 
-A backend should expose a consistent application-level contract for:
+The shared contract should continue to represent discovery, device state, backend status, incoming requests, outgoing sends, progress, and terminal outcomes. Unsupported operations must remain explicit.
 
-- Starting and stopping discovery.
-- Reporting device updates and backend status.
-- Reporting supported actions and transport capabilities.
-- Sending files and receiving incoming-transfer requests.
-- Reporting progress and terminal outcomes.
-- Cancelling operations when the underlying implementation safely supports it.
+### Independent backend adapters
 
-The interface should represent unsupported operations explicitly rather than silently emulating them.
+Each adapter owns discovery, protocol messages, authentication, encryption, transfer negotiation, networking, and protocol-specific errors. New adapters require source, license, maintenance, security, and real-device review before adoption.
 
-### 3. Independent backend adapters
+### Shared transfer model
 
-Each adapter owns the details of its integration, including discovery, protocol messages, authentication, encryption, transfer negotiation, networking, and protocol-specific errors. Initial candidates are Android Quick Share interoperability and KDE Connect.
+The shared model can normalize sender/device labels, file metadata, progress, timestamps, and outcomes. It must not erase backend-specific security state or imply interchangeable trust models.
 
-Implementation choices—native Rust libraries, a maintained external process, or another integration boundary—must follow a source, licensing, maintenance, and security audit. Avoid duplicating a protocol implementation without a clear reason.
+### Platform services
 
-### 4. Shared transfer model
+GNOME notifications, destination preferences, desktop actions, Nautilus integration, and other shell/file-manager integrations remain future work after core transfer reliability.
 
-The shared model can normalize presentation fields such as sender/device label, file metadata, progress, timestamps, and outcome. It must not erase backend-specific security state or imply that two protocols have interchangeable trust models.
+## Remaining stage gates
 
-### 5. Platform services
-
-Investigate GNOME notifications, file chooser and destination handling, desktop actions, and optional Nautilus integration. These are enhancements, not prerequisites for the first proof of concept.
-
-## Initial milestone sequence
-
-1. Document supported use cases and non-goals.
-2. Audit candidate projects, protocol documentation, licenses, and dependencies.
-3. Prove one backend can discover a device and complete a transfer.
-4. Define the backend interface from real requirements.
-5. Add the second backend without coupling its lifecycle to the first.
-6. Build polished shared flows, error states, and settings.
-7. Add optional shell/file-manager integration only after core transfers are reliable.
-
-## Open questions
-
-- Which maintained libraries or companion processes can legally and reliably provide each protocol?
-- What permissions, background services, and firewall behavior are required?
-- Which connection paths work without a shared router, and on which hardware?
-- How should backend trust identities be represented without confusing users?
-- What test devices and automated protocol fixtures can support regression testing?
+1. Complete real-device incoming receive and failure-path validation on Fedora/GNOME.
+2. Add receiver integration tests for disk-full, permission failures, interrupted writes, disconnect, and restart.
+3. Implement trustworthy per-file cryptographic integrity only when the protocol supplies an authenticated expected digest; see issue #42.
+4. Implement user-facing cancellation and history only when their lifecycle semantics are defined.
+5. Investigate router-free transports separately; same-LAN success is not proof of Wi-Fi Direct, hotspot, or Bluetooth file-transfer support.
