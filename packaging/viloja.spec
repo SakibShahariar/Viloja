@@ -1,7 +1,7 @@
 Name:           viloja
 Version:        0.1.0
 Release:        1%{?dist}
-Summary:        Experimental nearby device discovery and file sharing for GNOME
+Summary:        GNOME nearby-device discovery and wireless file sharing
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/SakibShahariar/Viloja
@@ -10,6 +10,7 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc
+BuildRequires:  protobuf-compiler
 BuildRequires:  pkgconfig(gtk4)
 BuildRequires:  pkgconfig(libadwaita-1)
 Requires:       gtk4
@@ -17,9 +18,16 @@ Requires:       libadwaita
 
 %description
 Viloja is a native GTK4/libadwaita application for nearby device discovery and
-wireless file sharing. This package contains an early prototype: the interface
-and an experimental Valent session-D-Bus device query are implemented, but no
-file sending or receiving is available yet.
+wireless file sharing. The experimental Valent adapter discovers paired
+devices and submits outbound file requests, which are reported as submitted
+because the tested D-Bus interface exposes no progress or completion events.
+The Quick Share adapter supports outbound transfers with byte-based progress
+and incoming file requests with explicit user approval. Received files are
+written to private temporary files, checked against their advertised sizes,
+and finalized without overwriting existing files. Cryptographic digest
+verification and live-device validation of the receive flow are not yet
+available. Transfer cancellation controls, history, resume, and router-free
+transports are not currently implemented.
 
 %prep
 %autosetup

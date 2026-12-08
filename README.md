@@ -4,20 +4,23 @@
 
 Viloja aims to bring nearby-device file sharing and useful phone-to-desktop integration into one focused GNOME application. Its design goal is a polished GTK4/libadwaita experience with independent backends, so each supported sharing system can evolve without coupling the whole app to one protocol.
 
-> **Status: early prototype with two independent outbound adapters.** The GTK4/libadwaita shell, Valent session-D-Bus discovery/send, and a Quick Share adapter built on a patched local `rqs_lib` fork are implemented. Both adapters start per session and sends are routed to the backend that discovered the selected device. Both send paths were verified end-to-end from the app UI with a paired Android device; see [the POC checklist](docs/VALENT_POC_CHECKLIST.md) and [POC plan](docs/POC_PLAN.md). Quick Share sends show real byte-based progress and completion in the UI; Valent sends still report submitted-only because that D-Bus interface exposes no progress. Inbound reception in Viloja, cancellation, history, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
+> **Status: early prototype with two independent adapters.** Valent provides device discovery and outbound file submission; its tested D-Bus interface does not expose transfer progress or completion, so Viloja reports those requests as submitted only. The Quick Share adapter supports outbound transfers with byte-based progress and completion, plus inbound requests that require explicit Accept/Reject approval. Incoming files are written to private temporary files and finalized without overwriting an existing destination. The Quick Share receive flow still needs live-device validation. Cancellation, history, resume, and router-free transports are not implemented or not verified. Confirm delivery on the receiving device.
 
 ## Current prototype
 
 - GNOME-native application window with Nearby, Send files, Transfers, History, and Settings pages.
 - Native multi-file chooser and a Send action that submits files to the active backend.
-- Explicit status text; requests are reported as submitted, never as completed without evidence.
-- Backend-specific capabilities and status are intended to be represented honestly in the UI.
+- Incoming Quick Share requests with sender/file details and explicit Accept/Reject actions.
+- Live Quick Share transfer progress and terminal states; Valent sends remain submitted-only.
+- Backend-specific capabilities and status are represented separately so unsupported operations are not presented as available.
 
 ## Current backend limitations
 
-The current Valent integration is experimental. Discovery and pairing state were verified against Valent 1.0.0.alpha.49 with one paired Android device. Outbound files are submitted through the runtime-verified `share.uris` action, but this D-Bus interface exposes no progress or completion events, so Viloja reports the request as submitted only. Pairing remains managed by Valent. Inbound reception, cancellation, history, router-free, hotspot, Wi-Fi Direct, and Bluetooth transfers are not implemented or not verified and are not advertised.
+The Valent adapter is experimental. Discovery and pairing state were verified against Valent 1.0.0.alpha.49 with one paired Android device. Outbound files are submitted through the runtime-verified `share.uris` action, but this D-Bus interface exposes no progress or completion events, so Viloja reports the request as submitted only. Pairing remains managed by Valent; inbound reception through the tested D-Bus interface is unavailable.
 
-The application repeats these limitations on its main pages so users see them before attempting unavailable actions. These statements describe the current Valent prototype only; they are not claims about future backends.
+The Quick Share adapter supports outbound sends with real progress events and incoming file requests with explicit approval. It validates names and request limits, writes to private temporary files, checks the received byte count against the advertised size, and finalizes without overwriting an existing file. It does not yet verify a cryptographic digest. Its receive path still requires live-device validation. Cancellation controls, transfer history, resume, hotspot, Wi-Fi Direct, Bluetooth file transfer, and router-free transfer are not implemented or verified.
+
+These statements describe the current capabilities of each adapter; a feature supported by one backend must not be implied for another.
 
 ## Goals
 
@@ -42,7 +45,7 @@ Then, from the repository root:
 cargo run
 ```
 
-The first Cargo build will download Rust dependencies. The application can submit files to a paired device through an active backend; it does not yet receive files or report transfer completion.
+The first Cargo build will download Rust dependencies. Quick Share supports incoming requests and reports byte-based progress and completion. Valent outbound requests are reported as submitted only because its D-Bus interface exposes no transfer-completion signal.
 
 ## Install for the current user
 
@@ -84,8 +87,8 @@ The desktop entry and AppStream metadata are validated with `desktop-file-valida
 
 - **Nearby:** discovered devices and connection status.
 - **Send files:** choose files and a destination device.
-- **Incoming transfers:** review sender and file details, then accept or reject.
-- **Transfers:** progress, cancellation, and clear error reporting.
+- **Incoming transfers:** Quick Share requests can be reviewed and accepted or rejected; other backends may not expose inbound requests.
+- **Transfers:** Quick Share progress and terminal states are available; cancellation controls and transfer history remain planned.
 - **Settings:** backend availability, receiving preferences, and privacy controls.
 - **History:** a local record of completed and failed transfers, with controls to clear it.
 

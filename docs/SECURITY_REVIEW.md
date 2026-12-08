@@ -1,63 +1,74 @@
 # Security review
 
-Status: **partial static review of the current prototype**. This document is not a security certification and does not claim that file sharing is safe or complete.
+Status: **partial source-level review**. This document records implemented controls and remaining verification work; it is not a security certification.
 
-Review basis: Viloja's current GTK4/libadwaita prototype, Valent session-D-Bus discovery, backend/transfer contracts, and privacy-safe diagnostics. The review must be repeated when real sending or receiving code is added.
+Review basis: the current GTK4/libadwaita application, the Valent session-D-Bus adapter, the Quick Share adapter, and the vendored `rqs_lib` receive implementation.
 
 ## Current security boundary
 
-- Viloja queries the user's session D-Bus for Valent device objects and displays discovered device names and connection state.
-- Pairing and trust management remain the responsibility of Valent. Viloja does not implement identity verification or pairing.
-- Viloja can submit outbound file URIs to a paired device through Valent's runtime-verified `share.uris` action, or through the independent Quick Share adapter's verified `SendInfo` path. It does not receive files in the application, write received files, or implement an inbound-transfer approval flow. The POC harness demonstrated inbound approval separately, but that flow is not in Viloja.
-- The send path validates that every selected entry is a readable regular file and converts local paths to `file://` URIs. It does not expose raw filesystem errors or device identifiers in the UI or diagnostics.
-- The Quick Share adapter emits transfer progress from library-reported byte counters; it does not infer completion from the send request alone. Valent still has no completion signal through its D-Bus interface.
-- Viloja does not currently implement its own encryption or transport protocol. Transport security is delegated to the external backend and has not been independently verified here.
-- The backend transfer types and fake contract tests are models for future integration; they are not evidence that real transfers or filesystem cleanup work. One real outbound send was observed end-to-end during the POC, but the app has no completion or cancellation signal for it.
+- Valent pairing and trust remain the responsibility of Valent. Viloja does not implement its own peer identity verification or encryption.
+- The Quick Share protocol implementation is vendored from `rquickshare` with the dependency changes recorded in `vendor/rqs_lib/PATCHES.md`. Its protocol security properties have not been independently audited.
+- Quick Share incoming transfers require an explicit Accept/Reject decision. No incoming file is accepted automatically.
+- Incoming names are validated both in the adapter and in the vendored receiver. Requests with empty/unsafe names, more than 256 files, or more than 1 TiB of advertised total data are rejected.
+- The Quick Share download directory is checked to be a real directory (not a symlink) and is restricted to mode 0700. It currently uses the private application directory under the system temporary directory; a user-configurable destination is not implemented.
+- Accepted files are written to randomly named temporary files created exclusively with mode 0600. Existing files and symlinks are not followed or overwritten. A completed file is published with a same-directory hard link, which fails if the final destination already exists.
+- The receiver checks that the number of bytes written equals the protocol-advertised file size and calls `sync_all` before finalization. This is a size check, **not cryptographic integrity verification**. The protocol metadata currently exposed by the vendored adapter does not provide a trusted expected SHA-256 digest.
+- The adapter tracks the exact temporary basenames created by the vendored receiver. Partial files are removed after receive failure, remote cancellation/disconnect, and application shutdown. Rejected requests do not create destination files.
+- Quick Share progress and completion are taken from backend events. Valent has no progress/completion signal through the tested D-Bus interface and is reported as submitted-only.
+- Raw backend errors, device IDs, addresses, file paths, and file names must not be written to privacy-safe diagnostics by default.
 
-## Findings
+## Implemented controls and evidence
 
-### 1. Inbound approval and file handling — not implemented
+### Incoming approval and request limits
 
-No production inbound-transfer handler or destination-file writer is present in the current prototype. The implemented path is outbound only. Therefore the current application cannot auto-accept an inbound transfer through Viloja, but it also cannot yet provide a working explicit approval workflow.
+- [x] Require an explicit user decision for incoming Quick Share file transfers.
+- [x] Reject unsafe names, including empty names, traversal components, path separators, control characters, and names longer than 255 bytes.
+- [x] Reject empty requests, more than 256 files, and advertised totals above 1 TiB.
+- [x] Keep Valent receive capability disabled because the tested D-Bus interface does not expose incoming-transfer events.
 
-Path traversal rejection, filename validation, collision handling, safe file creation, and cleanup of partial files are **not implemented or testable** until a real receive path exists. Do not treat the absence of a receiver as proof that these future safeguards have passed.
+Source: `src/backends/quickshare.rs`, `vendor/rqs_lib/src/hdl/inbound.rs`.
+
+### Destination and file creation
+
+- [x] Reject a download directory that is a symlink or not a directory; restrict the directory to mode 0700.
+- [x] Create temporary receive files with exclusive creation and mode 0600.
+- [x] Keep temporary files separate from their final destination names.
+- [x] Verify the received byte count against the advertised size before finalization.
+- [x] Publish completed files without overwriting an existing destination.
+- [x] Track exact temporary basenames and remove partial files after failure, cancellation/disconnect, and shutdown.
+
+Source: `src/backends/quickshare.rs`, `vendor/rqs_lib/src/hdl/info.rs`, `vendor/rqs_lib/src/hdl/inbound.rs`.
+
+Automated tests currently cover unsafe names, the incoming request limits, FIFO outgoing-transfer correlation, and cleanup behavior that preserves completed files and does not follow a symlink. These tests do not simulate every network/filesystem race.
+
+## Remaining findings
+
+### 1. Cryptographic integrity — not implemented
+
+The receiver checks the actual byte count against the advertised size, but does not compare a cryptographic digest. The current Quick Share protocol metadata exposed by this adapter does not provide a trusted expected digest. Do not describe a size match as cryptographic integrity. Track this separately in issue #42; do not invent a digest or imply peer authenticity from a checksum.
 
 ### 2. Pairing, identity, and encryption — delegated / unverified
 
-Pairing is managed in Valent, not by Viloja. The current source does not verify peer identities or implement encryption itself. The exact security properties depend on the installed Valent version and its protocol implementation; this review has not validated those properties on a live device.
+Pairing is managed by Valent for that adapter. The Quick Share implementation performs its protocol handshake, but Viloja has not independently reviewed peer identity, authentication, or encryption guarantees for the exact vendored revision. Review the upstream protocol and validate the exact build before making security claims.
 
-### 3. Session D-Bus discovery
+### 3. Filesystem and lifecycle integration — validation pending
 
-The application queries the session bus for a fixed Valent service name and ObjectManager path. It reads exported device properties and renders device names and connection state. Device IDs are used internally for selection but are not displayed in the UI or copied into diagnostic logs.
+- [ ] Exercise the receiver with a real Android Quick Share sender.
+- [ ] Verify directory permissions and no-overwrite behavior on the supported Fedora filesystems.
+- [ ] Exercise destination replacement/symlink races and hard-link failures.
+- [ ] Exercise disk-full, permission, process interruption, remote disconnect, and shutdown during an active receive.
+- [ ] Verify that no partial temporary files remain after each failure case.
+- [ ] Confirm that a completed file is visible at the expected destination and that the UI reports the correct state.
+- [ ] Run the receiver tests on Fedora 45 and a live GNOME session.
 
-A missing service, failed session-bus connection, or failed discovery call is surfaced as an unavailable/error state. Automatic service appearance/disappearance recovery is implemented, but still requires runtime validation in a GNOME session.
+### 4. Transfer cancellation and recovery
 
-A real inbound file was sent from the paired phone and arrived on the laptop, but session-bus captures showed no incoming-transfer event from Valent. Reception is handled inside Valent; Viloja has no inbound event to approve, reject, or track through this interface. This is evidence of absence for the tested build, not proof that no other interface exists.
+The backend can report remote cancellation and cleans accepted partial files for that terminal event. Viloja does not yet expose a user-facing cancellation action, and local cancellation is not implemented. Do not advertise cancellation as a supported feature.
 
-### 4. Diagnostic logging
+### 5. Diagnostics
 
-The backend error model now defines fixed user-facing summaries for device, network, permission, service, unsupported, invalid-request, and unknown failures. Retryability is represented separately from the raw backend detail. `BackendError::Display` emits only the safe summary; the raw detail field is retained for internal diagnostics and must not be shown directly or copied into privacy-safe logs.
+The diagnostic logger uses a closed set of event variants rather than arbitrary backend strings, paths, identifiers, or file names. Keep this boundary intact when adding transfer error details. The typed backend error model has fixed user-facing summaries; raw detail must not be copied into visible status text or privacy-safe logs.
 
-This is currently a contract-level safeguard. The GTK UI and real Valent adapter do not yet consume the typed error model, so this does not claim that live transfer failures or retry actions are implemented.
+## Release gate
 
-
-The diagnostic logger accepts a closed set of event variants rather than arbitrary backend error strings, device names, addresses, tokens, or file paths. Discovery completion records only a numeric device count. The in-memory log is bounded to 500 entries.
-
-Verbosity is session-only. Turning logging off prevents new events from being recorded; it does not erase entries already in memory. The Settings page provides a Clear diagnostics action to erase the in-memory entries and a Refresh diagnostics action to update the visible log. The copy/export action can still export earlier entries until they are cleared. Users should review copied diagnostics before sharing them.
-
-## Required controls before inbound transfers ship
-
-- [ ] Require an explicit user decision for every incoming transfer; default to no acceptance.
-- [ ] Validate every received filename as a single safe path component. Reject absolute paths, separators, traversal components, control characters, and platform-reserved names.
-- [ ] Resolve and validate the destination directory; defend against symlink and time-of-check/time-of-use path escapes.
-- [ ] Create destination files without following symlinks and without overwriting existing files. Define predictable collision behavior.
-- [ ] Write to uniquely created temporary files with restrictive permissions; atomically finalize only after successful verification.
-- [ ] Remove temporary and partial files after rejection, failure, cancellation, disconnect, and application shutdown.
-- [ ] Enforce reasonable file-count and size limits and handle disk-full / permission errors.
-- [ ] Redact identifiers, paths, file names, addresses, tokens, and raw protocol errors from diagnostics by default.
-- [ ] Add tests against traversal strings, symlink races, collisions, partial writes, cancellation, disconnect, and restart.
-- [ ] Review the actual backend's pairing, identity verification, and encryption behavior and record its exact version.
-
-## Validation still required
-
-This is a source-level review only. It does not replace tests with an installed Valent service, a paired Android device, or a live GNOME session. Revisit the checklist as each real transfer capability is implemented. Keep issue #36 open until the required filesystem and lifecycle protections exist and are tested.
+Keep issue #36 open until the real-device receive flow, filesystem failure paths, symlink/race behavior, and shutdown cleanup have been exercised. Keep issue #42 open until a trustworthy digest is available from the protocol or a compatible authenticated extension is implemented and verified.

@@ -7,16 +7,27 @@
   <summary>Nearby device discovery and wireless file sharing for GNOME</summary>
   <description>
     <p>
-      Viloja is a native GTK4/libadwaita application for nearby device discovery
-      and wireless file sharing. Its long-term goal is a modular sharing hub with
-      independent, capability-reporting protocol backends.
+      Viloja is a native GTK4/libadwaita application for discovering nearby
+      devices and sharing files through independent protocol backends.
     </p>
     <p>
-      Current status: prototype. The GTK interface and an experimental Valent
-      session-D-Bus device query are implemented. Discovery has not been verified
-      against an installed Valent service in a live GNOME session. Pairing is
-      managed by Valent. Sending files, receiving files, transfer progress,
-      cancellation, and history are not implemented yet.
+      The experimental Valent adapter discovers paired devices and submits
+      outbound file requests. Valent's tested D-Bus interface does not expose
+      transfer progress or completion, so those requests are reported as
+      submitted only.
+    </p>
+    <p>
+      The experimental Quick Share adapter supports outbound file transfers
+      with byte-based progress and incoming file requests that require explicit
+      user approval. Incoming files are written to private temporary files,
+      checked against their advertised byte lengths, and finalized without
+      overwriting an existing destination. Cryptographic file-digest
+      verification and live-device validation of the receive flow are not yet
+      available.
+    </p>
+    <p>
+      Transfer cancellation controls, transfer history, resume, and router-free
+      transports are not currently implemented.
     </p>
   </description>
   <launchable type="desktop-id">io.github.SakibShahariar.Viloja.desktop</launchable>
@@ -26,11 +37,4 @@
     <name>Sakib Shahariar</name>
   </developer>
   <content_rating type="oars-1.1"/>
-  <releases>
-    <release version="0.1.0" date="2026-11-29">
-      <description>
-        <p>Initial prototype: GTK4/libadwaita UI shell and experimental Valent discovery.</p>
-      </description>
-    </release>
-  </releases>
 </component>
