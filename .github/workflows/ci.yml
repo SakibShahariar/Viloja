@@ -19,9 +19,10 @@ jobs:
         run: cargo check --locked
       - name: Validate desktop and AppStream metadata
         run: |
-          sudo apt-get install --yes desktop-file-utils appstream
+          sudo apt-get install --yes desktop-file-utils appstream rpm
           desktop-file-validate data/io.github.SakibShahariar.Viloja.desktop
           appstreamcli validate --no-net data/io.github.SakibShahariar.Viloja.metainfo.xml
+          rpmspec -P packaging/viloja.spec >/dev/null
       - name: Audit dependencies, licenses, and advisories
         uses: EmbarkStudios/cargo-deny-action@v2.1.1
         with:
