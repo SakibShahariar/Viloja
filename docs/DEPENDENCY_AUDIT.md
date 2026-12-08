@@ -34,6 +34,7 @@ The application manifest declares:
 - The pinned `mdns-sd` maintainer fork is explicitly allowlisted because the vendored library uses its `register_resend` API.
 - The vendored `rqs_lib@0.11.5` has a version-scoped `GPL-3.0-only` exception. Its upstream GPL license is retained; Viloja's GPL-3.0-or-later license is compatible with selecting GPL-3.0 terms for the combined distribution.
 - `RUSTSEC-2026-0387` is explicitly ignored for the pinned `crypto-bigint` dependency because the patched 0.7.6 release requires a `p256` 0.14 API migration that breaks the pinned fork. This is a known, documented exception, not a clean advisory result. Revisit it when updating the vendored library.
+- The lockfile pins `pin-project-lite` at 0.2.19. Version 0.2.18 was yanked upstream on 2026-12-02; the lockfile was refreshed to the non-yanked 0.2.19 release after CI began rejecting the old pin. See the [upstream release history](https://github.com/taiki-e/pin-project-lite/blob/main/CHANGELOG.md).
 - `unmaintained = "workspace"` allows reviewed unmaintained transitive packages in the vendored graph while still applying the policy to direct dependencies.
 
 A passing cargo-deny run means the resolved graph met this policy at that run. It is not a permanent guarantee about future versions or a substitute for manual review.
