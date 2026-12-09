@@ -10,8 +10,8 @@ pub(in crate::ui) fn build(
         "Transfers",
         "Review incoming requests and follow the progress each backend can report.",
     );
-    content.append(&incoming_group);
-    content.append(&transfer_activity_group);
+    content.append(incoming_group);
+    content.append(transfer_activity_group);
     content.append(&make_card(
         "About transfer status",
         "Submission is not proof of delivery. Byte progress and completion appear only when the selected backend reports them.",

@@ -512,3 +512,5 @@ The checkpoint is now `735c5bb332fc088bc9d0393f58f8ff7245b22ea3`. The History an
 | `494adc772f7879a2a4a35cb1ef9c785997a5f7fb` | refactor(ui): extract Transfers destination layout | red | [48223154824](https://github.com/SakibShahariar/Viloja/actions/runs/48223154824) | `cargo check` found that the page builder consumed the activity group even though the app's event callbacks still needed to clone it. The builder now borrows both groups. |
 
 The checkpoint remains `735c5bb332fc088bc9d0393f58f8ff7245b22ea3` until the Transfers page extraction and follow-up pass CI.
+
+The Transfers page builder borrow fix exposed one final GTK ownership detail: the borrowed PreferencesGroup references must be passed directly to `Box::append`, not wrapped in another reference. The failing run was [48223428933](https://github.com/SakibShahariar/Viloja/actions/runs/48223428933); the correction is included in the next commit.
