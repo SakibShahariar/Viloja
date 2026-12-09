@@ -74,7 +74,7 @@ type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
 fn install_transfer_styles(window: &adw::ApplicationWindow) {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
-        ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
+        ".transfer-drop { min-height: 136px; border-radius: 12px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
          .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
          .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); }",
     );
@@ -97,15 +97,16 @@ fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<adw::
     rows.borrow_mut().push(row);
 }
 
-fn render_selected_files(flow: &gtk::FlowBox, rows: &FlowRows, files: &[PathBuf]) {
-    clear_flow(flow, rows);
+fn render_selected_files(list: &gtk::ListBox, rows: &FlowRows, files: &[PathBuf]) {
+    clear_list_box(list, rows);
     if files.is_empty() {
-        let label = gtk::Label::builder()
-            .label("No files selected yet")
-            .css_classes(["dim-label"])
+        let row = adw::ActionRow::builder()
+            .title("No files selected yet")
+            .subtitle("Choose files or drop them here.")
             .build();
-        flow.insert(&label, -1);
-        rows.borrow_mut().push(label.upcast());
+        row.add_prefix(&gtk::Image::from_icon_name("document-open-symbolic"));
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
         return;
     }
     for path in files {
@@ -116,25 +117,13 @@ fn render_selected_files(flow: &gtk::FlowBox, rows: &FlowRows, files: &[PathBuf]
         let size = std::fs::metadata(path)
             .map(|metadata| format_size(metadata.len()))
             .unwrap_or_else(|_| "unknown size".into());
-        let card = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["transfer-card"])
-            .spacing(4)
+        let row = adw::ActionRow::builder()
+            .title(&name)
+            .subtitle(&size)
             .build();
-        card.append(
-            &gtk::Label::builder()
-                .label(&name)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build(),
-        );
-        card.append(
-            &gtk::Label::builder()
-                .label(&size)
-                .css_classes(["dim-label"])
-                .build(),
-        );
-        flow.insert(&card, -1);
-        rows.borrow_mut().push(card.upcast());
+        row.add_prefix(&gtk::Image::from_icon_name("text-x-generic-symbolic"));
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
     }
 }
 
@@ -317,12 +306,6 @@ fn render_incoming_requests(
         row.add_suffix(&reject);
         row.add_suffix(&dismiss);
         add_row(group, rows, &row);
-    }
-}
-
-fn clear_flow(flow: &gtk::FlowBox, rows: &FlowRows) {
-    for widget in rows.borrow_mut().drain(..) {
-        flow.remove(&widget);
     }
 }
 
@@ -1400,7 +1383,7 @@ fn build_ui(app: &adw::Application) {
     drop_inner.append(
         &gtk::Image::builder()
             .icon_name("document-open-symbolic")
-            .pixel_size(48)
+            .pixel_size(36)
             .build(),
     );
     drop_inner.append(
@@ -1416,11 +1399,9 @@ fn build_ui(app: &adw::Application) {
     choose_button.set_child(Some(&drop_inner));
     content.append(&choose_button);
 
-    let file_group = gtk::FlowBox::builder()
-        .orientation(gtk::Orientation::Horizontal)
+    let file_group = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .row_spacing(12)
-        .column_spacing(12)
+        .css_classes(["boxed-list"])
         .build();
     render_selected_files(&file_group, &file_rows, &selected_files.borrow());
     content.append(&file_group);
