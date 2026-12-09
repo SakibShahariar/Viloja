@@ -85,9 +85,6 @@ fn install_transfer_styles(window: &adw::ApplicationWindow) {
          .transfer-title { font-weight: 750; font-size: 26px; letter-spacing: -0.5px; } \
          .section-title { font-weight: 700; font-size: 16px; } \
          .page-description, .transfer-hint { opacity: 0.72; } \
-         .app-navigation { min-width: 184px; padding: 12px 10px; background: alpha(currentColor, 0.025); border-right: 1px solid alpha(currentColor, 0.10); } \
-         .app-navigation button { min-height: 42px; padding: 0 12px; border-radius: 10px; text-align: left; } \
-         .app-navigation button:checked { background: alpha(@accent_bg_color, 0.28); color: @accent_fg_color; font-weight: 650; } \
          .page-eyebrow { color: @accent_color; font-size: 11px; font-weight: 750; letter-spacing: 1px; }",
     );
     gtk::style_context_add_provider_for_display(
@@ -992,7 +989,9 @@ fn build_ui(app: &adw::Application) {
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
     stack.set_hexpand(true);
-    // The title widget is attached after all pages are registered below.
+
+    // Libadwaita owns page selection and adapts the switcher to the available
+    // width. The bottom switcher is revealed on narrow windows by a breakpoint.
 
     // Shared selection and transfer state
     let selected_device: SelectedDevice = Rc::new(RefCell::new(None));
@@ -1407,7 +1406,12 @@ fn build_ui(app: &adw::Application) {
         glib::Propagation::Proceed
     });
 
-    stack.add_titled(&nearby, Some("nearby"), "Nearby");
+    stack.add_titled_with_icon(
+        &nearby,
+        Some("nearby"),
+        "Nearby",
+        "network-workgroup-symbolic",
+    );
 
     // Send files - transfer workspace, not a settings form
     let send = gtk::ScrolledWindow::builder()
@@ -1490,7 +1494,12 @@ fn build_ui(app: &adw::Application) {
 
     clamp.set_child(Some(&content));
     send.set_child(Some(&clamp));
-    stack.add_titled(&send, Some("send"), "Send files");
+    stack.add_titled_with_icon(
+        &send,
+        Some("send"),
+        "Send files",
+        "document-send-symbolic",
+    );
 
     // Transfers
     let transfers = make_page(
@@ -1515,7 +1524,12 @@ fn build_ui(app: &adw::Application) {
         "About transfer status",
         "A submitted request is not proof of delivery. Progress and completion appear only when a backend reports those events.",
     ));
-    stack.add_titled(&transfers, Some("transfers"), "Transfers");
+    stack.add_titled_with_icon(
+        &transfers,
+        Some("transfers"),
+        "Transfers",
+        "document-open-recent-symbolic",
+    );
 
     // History
     let history = make_page("History", "A record of completed and failed transfers.");
@@ -1524,7 +1538,12 @@ fn build_ui(app: &adw::Application) {
         "History is not available yet",
         "Viloja does not persist transfer history yet. This page will become useful when local history storage is implemented.",
     ));
-    stack.add_titled(&history, Some("history"), "History");
+    stack.add_titled_with_icon(
+        &history,
+        Some("history"),
+        "History",
+        "view-history-symbolic",
+    );
 
     // Settings: only expose controls that exist and are wired to real state.
     let settings = make_page(
@@ -1676,89 +1695,40 @@ fn build_ui(app: &adw::Application) {
             .build(),
     );
     settings.add(&about_group);
-    stack.add_titled(&settings, Some("settings"), "Settings");
+    stack.add_titled_with_icon(
+        &settings,
+        Some("settings"),
+        "Settings",
+        "emblem-system-symbolic",
+    );
     stack.set_visible_child_name("nearby");
 
-    // Persistent left navigation gives the five destinations a clear,
-    // stable home and leaves the header bar uncluttered.
-    let navigation = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .css_classes(["app-navigation"])
-        .build();
-    navigation.append(
-        &gtk::Label::builder()
-            .label("WORKSPACE")
-            .xalign(0.0)
-            .css_classes(["page-eyebrow"])
-            .margin_start(10)
-            .margin_top(10)
-            .margin_bottom(8)
-            .build(),
-    );
+    let switcher = adw::ViewSwitcher::new();
+    switcher.set_stack(Some(&stack));
+    switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
+    header.set_title_widget(Some(&switcher));
 
-    let mut navigation_buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
-    for (name, label, icon_name) in [
-        ("nearby", "Nearby", "network-workgroup-symbolic"),
-        ("send", "Send files", "document-send-symbolic"),
-        ("transfers", "Transfers", "document-open-recent-symbolic"),
-        ("history", "History", "view-history-symbolic"),
-        ("settings", "Settings", "emblem-system-symbolic"),
-    ] {
-        let button = gtk::ToggleButton::builder()
-            .halign(gtk::Align::Fill)
-            .hexpand(true)
-            .build();
-        let row = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .build();
-        row.append(&gtk::Image::from_icon_name(icon_name));
-        row.append(&gtk::Label::builder().label(label).xalign(0.0).build());
-        button.set_child(Some(&row));
-        let stack_for_button = stack.clone();
-        let page_name = name.to_string();
-        button.connect_toggled(move |button| {
-            if button.is_active() {
-                if let Some(child) = stack_for_button.child_by_name(&page_name) {
-                    stack_for_button.set_visible_child(&child);
-                }
-            }
-        });
-        navigation.append(&button);
-        navigation_buttons.push((name.to_string(), button));
-    }
-
-    let buttons_for_sync = navigation_buttons.clone();
-    stack.connect_visible_child_notify(move |stack| {
-        let current = stack.visible_child_name().map(|name| name.to_string());
-        for (name, button) in &buttons_for_sync {
-            let should_be_active = current.as_deref() == Some(name.as_str());
-            if button.is_active() != should_be_active {
-                button.set_active(should_be_active);
-            }
-        }
-    });
-    let initial_page = stack.visible_child_name().map(|name| name.to_string());
-    for (name, button) in &navigation_buttons {
-        button.set_active(initial_page.as_deref() == Some(name.as_str()));
-    }
-
-    let workspace = gtk::Paned::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .wide_handle(true)
-        .position(196)
-        .shrink_start_child(false)
-        .shrink_end_child(true)
-        .build();
-    workspace.set_start_child(Some(&navigation));
-    workspace.set_end_child(Some(&stack));
-    workspace.set_resize_start_child(false);
+    let switcher_bar = adw::ViewSwitcherBar::new();
+    switcher_bar.set_stack(Some(&stack));
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&workspace));
+    toolbar.set_content(Some(&stack));
+    toolbar.add_bottom_bar(&switcher_bar);
     window.set_content(Some(&toolbar));
+
+    // Below this width the header switcher is replaced by a full-width bottom
+    // switcher, keeping all five destinations reachable without a sidebar
+    // competing with the content area.
+    window.set_width_request(360);
+    window.set_height_request(480);
+    let narrow_navigation = adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 650sp")
+            .expect("the narrow navigation breakpoint is valid"),
+    );
+    narrow_navigation.add_setter(&switcher_bar, "reveal", Some(&true.to_value()));
+    narrow_navigation.add_setter(&header, "title-widget", None);
+    window.add_breakpoint(narrow_navigation);
 
     let chooser_window = window.clone();
     let status_label = send_selection_status.clone();
