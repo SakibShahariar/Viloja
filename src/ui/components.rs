@@ -21,10 +21,14 @@ pub(super) struct DeviceSelection {
 /// panic while a previous discovery is still pending.
 pub(super) type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
 pub(super) type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
-pub(super) type RetryRequests = Rc<RefCell<HashMap<backend::TransferId, (DeviceSelection, Vec<PathBuf>)>>>;
+pub(super) type RetryRequests =
+    Rc<RefCell<HashMap<backend::TransferId, (DeviceSelection, Vec<PathBuf>)>>>;
 pub(super) type RetryCallback = Rc<RefCell<Option<Box<dyn Fn(backend::TransferId)>>>>;
 
-pub(super) fn prune_selected_device(selected: &SelectedDevice, devices: &[backend::Device]) -> Option<String> {
+pub(super) fn prune_selected_device(
+    selected: &SelectedDevice,
+    devices: &[backend::Device],
+) -> Option<String> {
     let mut selected = selected.borrow_mut();
     let selected_name = selected.as_ref().and_then(|selection| {
         devices
@@ -70,7 +74,11 @@ pub(super) fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     }
 }
 
-pub(super) fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<adw::PreferencesRow>) {
+pub(super) fn add_row(
+    group: &adw::PreferencesGroup,
+    rows: &GroupRows,
+    row: &impl IsA<adw::PreferencesRow>,
+) {
     let row: adw::PreferencesRow = row.clone().upcast();
     group.add(&row);
     rows.borrow_mut().push(row);
@@ -629,7 +637,10 @@ pub(super) fn connection_label(device: &backend::Device) -> &'static str {
     }
 }
 
-pub(super) fn backend_display_name(registry: &backend::BackendRegistry, id: &backend::BackendId) -> String {
+pub(super) fn backend_display_name(
+    registry: &backend::BackendRegistry,
+    id: &backend::BackendId,
+) -> String {
     registry
         .snapshots()
         .into_iter()
