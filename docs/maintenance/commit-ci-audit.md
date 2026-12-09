@@ -514,3 +514,12 @@ The checkpoint is now `735c5bb332fc088bc9d0393f58f8ff7245b22ea3`. The History an
 The checkpoint remains `735c5bb332fc088bc9d0393f58f8ff7245b22ea3` until the Transfers page extraction and follow-up pass CI.
 
 The Transfers page builder borrow fix exposed one final GTK ownership detail: the borrowed PreferencesGroup references must be passed directly to `Box::append`, not wrapped in another reference. The failing run was [48223428933](https://github.com/SakibShahariar/Viloja/actions/runs/48223428933); the correction is included in the next commit.
+
+
+### Nearby page extraction: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `a907778c6e631c8120abdf451cea5237cd3da6e4` | fix(ui): pass borrowed transfer groups to GTK container | green | [48223671191](https://github.com/SakibShahariar/Viloja/actions/runs/48223671191) | Transfers page extraction and ownership correction passed cargo check, metadata validation, cargo-deny, and all Rust tests. |
+
+The checkpoint is now `a907778c6e631c8120abdf451cea5237cd3da6e4`. Nearby composition is being extracted separately from discovery state and backend event handling; runtime visual validation is still outstanding.

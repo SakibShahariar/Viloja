@@ -138,94 +138,25 @@ fn build_ui(app: &adw::Application) {
         .build();
     send_result_status.add_prefix(&send_spinner);
 
-    // Nearby - a scanner, not a settings page
-    let nearby = gtk::ScrolledWindow::builder()
-        .vexpand(true)
-        .hexpand(true)
-        .build();
-    let nearby_clamp = adw::Clamp::builder()
-        .maximum_size(980)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(24)
-        .margin_bottom(32)
-        .build();
-    let nearby_content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(20)
-        .build();
-    let discovery_active = !backends.borrow().is_empty();
-    let discovery_status = gtk::Label::builder()
-        .label(if discovery_active {
-            "Scanning for nearby devices…"
-        } else {
-            "No sharing backends available."
-        })
-        .css_classes(["dim-label"])
-        .xalign(0.0)
-        .hexpand(true)
-        .build();
-    let discovery_spinner = gtk::Spinner::builder()
-        .width_request(18)
-        .height_request(18)
-        .visible(discovery_active)
-        .build();
-    if discovery_active {
-        discovery_spinner.start();
-    }
-    let discovery_status_row = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(10)
-        .valign(gtk::Align::Center)
-        .css_classes(["viloja-discovery-status"])
-        .build();
-    discovery_status_row.append(&discovery_spinner);
-    discovery_status_row.append(&discovery_status);
-    let refresh_button = gtk::Button::builder()
-        .label("Scan again")
-        .css_classes(["suggested-action"])
-        .sensitive(false)
-        .valign(gtk::Align::Center)
-        .build();
-    let discovery_header = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(12)
-        .build();
-    discovery_header.append(&page_heading(
-        "Share with nearby devices",
-        "Select a device to prepare a transfer. Nothing is sent until you confirm.",
-    ));
-    let discovery_header_spacer = gtk::Box::builder().hexpand(true).build();
-    discovery_header.append(&discovery_header_spacer);
-    discovery_header.append(&refresh_button);
-    nearby_content.append(&discovery_header);
-    nearby_content.append(&discovery_status_row);
-    nearby_content.append(
-        &gtk::Label::builder()
-            .label("Available devices")
-            .css_classes(["title-3"])
-            .xalign(0.0)
-            .build(),
-    );
-    let nearby_empty_state = adw::StatusPage::builder()
-        .icon_name("network-workgroup-symbolic")
-        .title("No devices found yet")
-        .description("Keep the receiving device awake and visible. It will appear here when an available sharing backend discovers it.")
-        .visible(false)
-        .vexpand(true)
-        .build();
-    nearby_content.append(&nearby_empty_state);
-    nearby_content.append(&nearby_device_flow);
-    nearby_clamp.set_child(Some(&nearby_content));
-    nearby.set_child(Some(&nearby_clamp));
-    render_nearby_devices(
+    // Nearby page layout lives in its page module; discovery state and callbacks
+    // remain owned by the application module.
+    let nearby_page = pages::nearby::build(
+        !backends.borrow().is_empty(),
         &nearby_device_flow,
         &nearby_device_rows,
-        &nearby_empty_state,
-        &known_devices.borrow(),
-        &backend_registry.borrow(),
+        &known_devices,
+        &backend_registry,
         &nearby_click,
     );
+    let nearby = nearby_page.page.clone();
+    let discovery_status = nearby_page.discovery_status.clone();
+    let discovery_spinner = nearby_page.discovery_spinner.clone();
+    let refresh_button = nearby_page.refresh_button.clone();
+    let nearby_empty_state = nearby_page.empty_state.clone();
+    let nearby_clamp = nearby_page.clamp.clone();
+    let nearby_content = nearby_page.content.clone();
+    let discovery_header = nearby_page.header.clone();
+    let discovery_header_spacer = nearby_page.header_spacer.clone();
 
     let stack_for_nearby = stack.clone();
     let selected_for_nearby = selected_device.clone();
