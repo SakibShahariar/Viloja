@@ -73,7 +73,7 @@ fn build_ui(app: &adw::Application) {
         .build();
     let transfer_activity_group = adw::PreferencesGroup::builder()
         .title("Transfer activity")
-        .description("Updates reported by active backends. Submission does not guarantee delivery.")
+        .description("Progress and outcomes reported by active backends. Not every backend provides live progress or delivery confirmation.")
         .build();
     let transfer_activity_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let incoming_requests: Rc<RefCell<Vec<backend::IncomingTransfer>>> =
@@ -660,7 +660,7 @@ fn build_ui(app: &adw::Application) {
     // Transfers
     let (transfers, transfers_content) = make_content_page(
         "Transfers",
-        "Live activity and incoming requests reported by your sharing backends.",
+        "Review incoming requests and follow the progress each backend can report.",
     );
     render_transfer_activity(
         &transfer_activity_group,
@@ -678,7 +678,7 @@ fn build_ui(app: &adw::Application) {
     transfers_content.append(&transfer_activity_group);
     transfers_content.append(&make_card(
         "About transfer status",
-        "A submitted request is not proof of delivery. Progress and completion appear only when a backend reports those events.",
+        "Submission is not proof of delivery. Byte progress and completion appear only when the selected backend reports them.",
     ));
     stack.add_titled_with_icon(
         &transfers,
@@ -1428,6 +1428,39 @@ mod tests {
 
         *device.borrow_mut() = None;
         assert!(!send_is_ready(&device, &files));
+    }
+
+    #[test]
+    fn transfer_progress_summary_uses_known_totals_and_handles_unknown_totals() {
+        let transfer = backend::TransferSnapshot {
+            id: backend::TransferId("transfer-1".into()),
+            backend: backend::BackendId("quickshare".into()),
+            device: backend_device("Phone"),
+            direction: backend::TransferDirection::Outgoing,
+            state: backend::TransferState::InProgress,
+            bytes_transferred: 1024,
+            total_bytes: Some(2048),
+        };
+        assert_eq!(
+            transfer_progress_summary(&transfer).as_deref(),
+            Some("50% · 1.0 KiB of 2.0 KiB")
+        );
+
+        let unknown_total = backend::TransferSnapshot {
+            total_bytes: None,
+            ..transfer.clone()
+        };
+        assert_eq!(
+            transfer_progress_summary(&unknown_total).as_deref(),
+            Some("1.0 KiB transferred")
+        );
+
+        let no_progress = backend::TransferSnapshot {
+            bytes_transferred: 0,
+            total_bytes: None,
+            ..transfer
+        };
+        assert_eq!(transfer_progress_summary(&no_progress), None);
     }
 
     #[test]

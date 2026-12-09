@@ -182,9 +182,13 @@ pub(super) fn render_recent_transfers(
     }
     for transfer in transfers {
         let state = transfer_description(&transfer.backend, &transfer.direction, &transfer.state);
-        let subtitle = match transfer.progress_percent() {
-            Some(percent) => format!("{state} · {percent}%"),
-            None => state.to_string(),
+        let direction = match &transfer.direction {
+            backend::TransferDirection::Outgoing => "Outgoing",
+            backend::TransferDirection::Incoming => "Incoming",
+        };
+        let subtitle = match transfer_progress_summary(transfer) {
+            Some(progress) => format!("{direction} · {state} · {progress}"),
+            None => format!("{direction} · {state}"),
         };
         let row = adw::ActionRow::builder()
             .title(&transfer.id.0)
@@ -209,6 +213,22 @@ pub(super) fn render_recent_transfers(
     }
 }
 
+pub(super) fn transfer_progress_summary(
+    transfer: &backend::TransferSnapshot,
+) -> Option<String> {
+    let transferred = transfer.bytes_transferred;
+    match transfer.total_bytes.filter(|total| *total > 0) {
+        Some(total) => Some(format!(
+            "{}% · {} of {}",
+            transfer.progress_percent().unwrap_or(0),
+            format_size(transferred),
+            format_size(total)
+        )),
+        None if transferred > 0 => Some(format!("{} transferred", format_size(transferred))),
+        None => None,
+    }
+}
+
 pub(super) fn render_transfer_activity(
     group: &adw::PreferencesGroup,
     rows: &GroupRows,
@@ -220,8 +240,8 @@ pub(super) fn render_transfer_activity(
             group,
             rows,
             &adw::ActionRow::builder()
-                .title("Nothing transferred yet")
-                .subtitle("Requests and backend-reported updates will appear here.")
+                .title("No transfer activity yet")
+                .subtitle("Progress and outcomes appear here when a backend reports them.")
                 .build(),
         );
         return;
@@ -229,28 +249,52 @@ pub(super) fn render_transfer_activity(
 
     for transfer in transfers {
         let state = transfer_description(&transfer.backend, &transfer.direction, &transfer.state);
-        let progress = transfer
-            .progress_percent()
-            .map(|percent| format!(" · {percent}%"))
-            .unwrap_or_default();
         let direction = match &transfer.direction {
-            backend::TransferDirection::Outgoing => "Sent to",
-            backend::TransferDirection::Incoming => "Received from",
+            backend::TransferDirection::Outgoing => "Outgoing",
+            backend::TransferDirection::Incoming => "Incoming",
+        };
+        let subtitle = match transfer_progress_summary(transfer) {
+            Some(progress) => format!("{direction} · {state} · {progress}"),
+            None => format!("{direction} · {state}"),
         };
         let row = adw::ActionRow::builder()
             .title(&transfer.device.name)
-            .subtitle(&format!("{direction} device · {state}{progress}"))
+            .subtitle(&subtitle)
+            .subtitle_lines(2)
+            .css_classes(["viloja-transfer-row"])
             .build();
-        let icon = match &transfer.state {
-            backend::TransferState::Completed => "emblem-ok-symbolic",
-            backend::TransferState::Failed { .. } | backend::TransferState::Rejected => {
-                "dialog-warning-symbolic"
+        if matches!(transfer.state, backend::TransferState::InProgress) {
+            let spinner = gtk::Spinner::builder()
+                .width_request(18)
+                .height_request(18)
+                .build();
+            spinner.start();
+            row.add_prefix(&spinner);
+        } else {
+            let icon = match &transfer.state {
+                backend::TransferState::Completed => "emblem-ok-symbolic",
+                backend::TransferState::Failed { .. } => "dialog-error-symbolic",
+                backend::TransferState::Rejected => "dialog-warning-symbolic",
+                backend::TransferState::Cancelled => "process-stop-symbolic",
+                backend::TransferState::AwaitingApproval => "mail-unread-symbolic",
+                backend::TransferState::Queued => "document-send-symbolic",
+                backend::TransferState::InProgress => unreachable!(),
+            };
+            row.add_prefix(&gtk::Image::from_icon_name(icon));
+        }
+        if let Some(percent) = transfer.progress_percent() {
+            let progress = gtk::ProgressBar::builder()
+                .fraction(f64::from(percent) / 100.0)
+                .width_request(112)
+                .valign(gtk::Align::Center)
+                .build();
+            progress.set_show_text(true);
+            progress.set_text(Some(&format!("{percent}%")));
+            if let Some(summary) = transfer_progress_summary(transfer) {
+                progress.set_tooltip_text(Some(&summary));
             }
-            backend::TransferState::Cancelled => "process-stop-symbolic",
-            backend::TransferState::InProgress => "content-loading-symbolic",
-            _ => "document-send-symbolic",
-        };
-        row.add_prefix(&gtk::Image::from_icon_name(icon));
+            row.add_suffix(&progress);
+        }
         add_row(group, rows, &row);
     }
 }
@@ -287,15 +331,23 @@ pub(super) fn render_incoming_requests(
         let row = adw::ActionRow::builder()
             .title(&request.device.name)
             .subtitle(&format!("Wants to send: {files}"))
+            .subtitle_lines(2)
             .build();
+        row.add_prefix(&gtk::Image::from_icon_name("mail-inbox-symbolic"));
         let backend_id = request.device.backend.clone();
         let transfer_id = request.id.clone();
         let accept = gtk::Button::builder()
             .label("Accept")
             .css_classes(["suggested-action"])
             .build();
-        let reject = gtk::Button::builder().label("Reject").build();
-        let dismiss = gtk::Button::builder().label("Dismiss").build();
+        let reject = gtk::Button::builder()
+            .label("Reject")
+            .css_classes(["destructive-action"])
+            .build();
+        let dismiss = gtk::Button::builder()
+            .label("Dismiss")
+            .css_classes(["flat"])
+            .build();
         let callback_accept = callback.clone();
         let id_for_accept = transfer_id.clone();
         let backend_for_accept = backend_id.clone();

@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `406ada0c5245a85c95faf95961d7a01548c2a8ea`
+- Checkpoint SHA: `128c62c5878ddd3955717f24ef4f60efe367fe15`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `406ada0c5245a85c95faf95961d7a01548c2a8ea`, including the UI design/CI ledger documentation commit that records this checkpoint. No pending run remains in the reviewed range; the two intermediate source failures are preserved below with their green fixes.
+- Next session: review commits after `128c62c5878ddd3955717f24ef4f60efe367fe15`, including the Transfers activity redesign commit. Nearby ordering and discovery improvements through this checkpoint have completed green CI.
 
 ## Initial baseline
 
@@ -60,6 +60,7 @@ Initial setup had no confirmed red result. The incremental review below records 
 | 2026-11-02 | Initial checkpoint: `b3bcaef93d7dc12224fd604d6f8d59289f9a8ddf` | Latest commit queried; empty status response recorded as unavailable. Earlier history not retroactively audited. |
 | 2026-12-09 | Incremental review through `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` | Reviewed all 17 commits after the prior checkpoint. Two compile regressions and a yanked serde lockfile failure were investigated and corrected; final descendant CI passed all checks and 62 tests. |
 | 2026-12-09 | UI redesign foundation and interaction pass through `406ada0c5245a85c95faf95961d7a01548c2a8ea` | Reviewed all commits after the `56ef661` checkpoint. Two sequential-edit compile failures were diagnosed and fixed by the following commits; all final descendants passed cargo check, metadata validation, cargo-deny, and 63/63 tests. |
+| 2026-12-09 | Nearby discovery refinement through `128c62c5878ddd3955717f24ef4f60efe367fe15` | Reachable-first ordering, live discovery feedback, and updated empty-state guidance passed cargo check, metadata validation, cargo-deny, and all 64 Rust tests. |
 
 
 ## Incremental audit: 2026-11-04
@@ -438,3 +439,13 @@ Reviewed commits after checkpoint `56ef6612192c1b2c715b389ca869be5b5b7230f2` thr
 - `167552dbebb22a1d3d86f7605b3a9a4c657aa6c9`: missing `selected_files_summary` helper; fixed by `31b4ce3b71ab82a0f584a9f184ed1da4407317de`. The helper commit and the following test commit completed successfully.
 
 No red or pending run remains unresolved in this reviewed range.
+
+
+### Nearby discovery refinement: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `63cbc8265f475308f9f7c2ccfb275214adec0461` | style(ui): prioritize reachable devices in nearby list | green | [48217936777](https://github.com/SakibShahariar/Viloja/actions/runs/48217936777) | Added reachable-first sorting and device-row styling. |
+| `128c62c5878ddd3955717f24ef4f60efe367fe15` | feat(ui): refine nearby device discovery experience | green | [48218420387](https://github.com/SakibShahariar/Viloja/actions/runs/48218420387) | Added a live discovery indicator and no-device guidance; all 64 Rust tests passed, including `nearby_sort_places_reachable_devices_before_offline_devices`. |
+
+No unresolved red or pending runs remain through `128c62c5878ddd3955717f24ef4f60efe367fe15`.
