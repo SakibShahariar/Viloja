@@ -70,6 +70,7 @@ fn make_action_row(title: &str) -> adw::ActionRow {
 /// cleared without touching its internal header/list widgets.
 type GroupRows = Rc<RefCell<Vec<adw::PreferencesRow>>>;
 type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
+type RemoveFileCallback = Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>;
 
 fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     for row in rows.borrow_mut().drain(..) {
@@ -83,12 +84,17 @@ fn add_row(group: &adw::PreferencesGroup, rows: &GroupRows, row: &impl IsA<adw::
     rows.borrow_mut().push(row);
 }
 
-fn render_selected_files(list: &gtk::ListBox, rows: &FlowRows, files: &[PathBuf]) {
+fn render_selected_files(
+    list: &gtk::ListBox,
+    rows: &FlowRows,
+    files: &[PathBuf],
+    remove_callback: &RemoveFileCallback,
+) {
     clear_list_box(list, rows);
     if files.is_empty() {
         let row = adw::ActionRow::builder()
             .title("No files selected yet")
-            .subtitle("Choose files or drop them here.")
+            .subtitle("Choose files to add them to this list.")
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("document-open-symbolic"));
         list.append(&row);
@@ -108,6 +114,17 @@ fn render_selected_files(list: &gtk::ListBox, rows: &FlowRows, files: &[PathBuf]
             .subtitle(&size)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("text-x-generic-symbolic"));
+        let remove = gtk::Button::from_icon_name("edit-delete-symbolic");
+        remove.add_css_class("flat");
+        remove.set_tooltip_text(Some("Remove file"));
+        let callback = remove_callback.clone();
+        let path = path.clone();
+        remove.connect_clicked(move |_| {
+            if let Some(remove_file) = callback.borrow().as_ref() {
+                remove_file(path.clone());
+            }
+        });
+        row.add_suffix(&remove);
         list.append(&row);
         rows.borrow_mut().push(row.upcast());
     }
@@ -1378,7 +1395,38 @@ fn build_ui(app: &adw::Application) {
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    render_selected_files(&file_group, &file_rows, &selected_files.borrow());
+    let remove_file_callback: RemoveFileCallback = Rc::new(RefCell::new(None));
+    let remove_file_callback_weak = Rc::downgrade(&remove_file_callback);
+    *remove_file_callback.borrow_mut() = Some(Box::new({
+        let files = selected_files.clone();
+        let list = file_group.clone();
+        let rows = file_rows.clone();
+        let button = send_button.clone();
+        let device = selected_device.clone();
+        let status = send_selection_status.clone();
+        let destinations = send_device_group.clone();
+        move |removed_path| {
+            files.borrow_mut().retain(|path| path != &removed_path);
+            let remaining = files.borrow().len();
+            if let Some(callback) = remove_file_callback_weak.upgrade() {
+                render_selected_files(&list, &rows, &files.borrow(), &callback);
+            }
+            let summary = match remaining {
+                0 => "No files selected yet".to_string(),
+                1 => "1 file selected. Tap a device to send.".to_string(),
+                count => format!("{count} files selected. Tap a device to send."),
+            };
+            status.set_label(&summary);
+            destinations.set_sensitive(remaining > 0);
+            button.set_sensitive(send_is_ready(&device, &files));
+        }
+    }));
+    render_selected_files(
+        &file_group,
+        &file_rows,
+        &selected_files.borrow(),
+        &remove_file_callback,
+    );
     content.append(&file_group);
 
     content.append(
@@ -1648,6 +1696,7 @@ fn build_ui(app: &adw::Application) {
     let result_for_chooser = send_result_status.clone();
     let file_group_for_chooser = file_group.clone();
     let file_rows_for_chooser = file_rows.clone();
+    let remove_callback_for_chooser = remove_file_callback.clone();
     let send_devices_for_chooser = send_device_group.clone();
     let send_rows_for_chooser = send_device_rows.clone();
     let send_cb_for_chooser = send_callback.clone();
@@ -1671,6 +1720,7 @@ fn build_ui(app: &adw::Application) {
         let result = result_for_chooser.clone();
         let group = file_group_for_chooser.clone();
         let rows = file_rows_for_chooser.clone();
+        let remove_callback = remove_callback_for_chooser.clone();
         let send_devices = send_devices_for_chooser.clone();
         let send_rows = send_rows_for_chooser.clone();
         let send_cb = send_cb_for_chooser.clone();
@@ -1687,7 +1737,8 @@ fn build_ui(app: &adw::Application) {
                     .collect();
                 let count = selected.len();
                 *files.borrow_mut() = selected.clone();
-                render_selected_files(&group, &rows, &selected);
+                render_selected_files(&group, &rows, &selected, &remove_callback);
+                send_devices.set_sensitive(count > 0);
                 render_send_devices(
                     &send_devices,
                     &send_rows,
@@ -1721,6 +1772,8 @@ fn build_ui(app: &adw::Application) {
         let selection_status = send_selection_status.clone();
         let file_group = file_group.clone();
         let file_rows = file_rows.clone();
+        let remove_callback = remove_file_callback.clone();
+        let destinations = send_device_group.clone();
         let transfers = recent_transfers.clone();
         let retry_requests = retry_requests.clone();
         let retry_callback = retry_callback.clone();
@@ -1760,6 +1813,8 @@ fn build_ui(app: &adw::Application) {
             let selection_status = selection_status.clone();
             let file_group = file_group.clone();
             let file_rows = file_rows.clone();
+            let remove_callback = remove_callback.clone();
+            let destinations = destinations.clone();
             let transfers = transfers.clone();
             let retry_requests = retry_requests.clone();
             let retry_callback = retry_callback.clone();
@@ -1794,7 +1849,13 @@ fn build_ui(app: &adw::Application) {
                             .insert(id.clone(), (selection_for_retry, files_for_retry));
                         files_check.borrow_mut().clear();
                         selection_status.set_label("No files selected yet");
-                        render_selected_files(&file_group, &file_rows, &files_check.borrow());
+                        render_selected_files(
+                            &file_group,
+                            &file_rows,
+                            &files_check.borrow(),
+                            &remove_callback,
+                        );
+                        destinations.set_sensitive(false);
                         result.set_subtitle(&format!(
                             "Request {} submitted. Confirm delivery on the receiving device.",
                             id.0
@@ -1896,6 +1957,8 @@ fn build_ui(app: &adw::Application) {
         let files = selected_files.clone();
         let file_group = file_group.clone();
         let file_rows = file_rows.clone();
+        let remove_callback = remove_file_callback.clone();
+        let destinations = send_device_group.clone();
         let selection_status = selection_status.clone();
         let devices = known_devices.clone();
         let do_send = Rc::downgrade(&do_send);
@@ -1906,7 +1969,13 @@ fn build_ui(app: &adw::Application) {
             };
             *selected.borrow_mut() = Some(selection.clone());
             *files.borrow_mut() = selected_paths.clone();
-            render_selected_files(&file_group, &file_rows, &selected_paths);
+            render_selected_files(
+                &file_group,
+                &file_rows,
+                &selected_paths,
+                &remove_callback,
+            );
+            destinations.set_sensitive(true);
             if let Some(device) = devices.borrow().get(&selection.device) {
                 selection_status.set_subtitle(&format!("Selected destination: {}", device.name));
             } else {
