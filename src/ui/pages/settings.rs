@@ -10,7 +10,7 @@ pub(in crate::ui) fn build(
     event_sender: &Sender<crate::backend::BackendEvent>,
     refresh_button: &gtk::Button,
     settings_backend_cards: &adw::PreferencesGroup,
-) -> gtk::Box {
+) -> adw::PreferencesPage {
     let settings = make_page(
         "Settings",
         "Manage received files, inspect sharing service support, and troubleshoot issues.",
@@ -83,7 +83,7 @@ pub(in crate::ui) fn build(
     });
 
     // Keep the existing live backend rows in their dedicated group.
-    settings.add(&settings_backend_cards);
+    settings.add(settings_backend_cards);
     settings.add(&backend_limitations_details());
 
     let diagnostics_group = adw::PreferencesGroup::builder()
