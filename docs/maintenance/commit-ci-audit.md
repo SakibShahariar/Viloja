@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `56ef6612192c1b2c715b389ca869be5b5b7230f2`
+- Checkpoint SHA: `406ada0c5245a85c95faf95961d7a01548c2a8ea`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `56ef6612192c1b2c715b389ca869be5b5b7230f2`, including the architecture/ledger documentation commit that records this checkpoint. No pending run remains in the reviewed range; older pending runs are superseded by green descendants.
+- Next session: review commits after `406ada0c5245a85c95faf95961d7a01548c2a8ea`, including the UI design/CI ledger documentation commit that records this checkpoint. No pending run remains in the reviewed range; the two intermediate source failures are preserved below with their green fixes.
 
 ## Initial baseline
 
@@ -59,6 +59,7 @@ Initial setup had no confirmed red result. The incremental review below records 
 |---|---|---|
 | 2026-11-02 | Initial checkpoint: `b3bcaef93d7dc12224fd604d6f8d59289f9a8ddf` | Latest commit queried; empty status response recorded as unavailable. Earlier history not retroactively audited. |
 | 2026-12-09 | Incremental review through `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` | Reviewed all 17 commits after the prior checkpoint. Two compile regressions and a yanked serde lockfile failure were investigated and corrected; final descendant CI passed all checks and 62 tests. |
+| 2026-12-09 | UI redesign foundation and interaction pass through `406ada0c5245a85c95faf95961d7a01548c2a8ea` | Reviewed all commits after the `56ef661` checkpoint. Two sequential-edit compile failures were diagnosed and fixed by the following commits; all final descendants passed cargo check, metadata validation, cargo-deny, and 63/63 tests. |
 
 
 ## Incremental audit: 2026-11-04
@@ -414,3 +415,26 @@ Reviewed every commit after checkpoint `6cb6e9b4cdd9ea53caf32adb698f8f8338251801
 | 2026-12-09 | `56ef6612192c1b2c715b389ca869be5b5b7230f2` | fix(ui): resolve local component module import | **green** | [48215085197](https://github.com/SakibShahariar/Viloja/actions/runs/48215085197) | Final redesign-foundation source state passed cargo check, metadata validation, cargo-deny, and Rust tests. |
 
 The updated checkpoint is `56ef6612192c1b2c715b389ca869be5b5b7230f2`. The documentation commit that records this audit is newer than the checkpoint and must be reviewed in the next incremental audit.
+
+## Incremental audit: 2026-12-09 UI redesign
+
+Reviewed commits after checkpoint `56ef6612192c1b2c715b389ca869be5b5b7230f2` through `406ada0c5245a85c95faf95961d7a01548c2a8ea`. The two red runs below were caused by dependent source files being committed sequentially; each missing symbol was supplied by the immediately following source commit. Both fixes and the latest test commit have completed green CI.
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `866daac6f5d6e6020fd0c080e30e0393784749db` | docs(ui): document redesign foundation and CI audit | green | [48215478457](https://github.com/SakibShahariar/Viloja/actions/runs/48215478457) | Architecture and redesign foundation documentation. |
+| `aabf8d691670d3b2e52b59bdcde911354ce828e2` | docs(ui): record navigation model and audit checkpoint | green | [48215527970](https://github.com/SakibShahariar/Viloja/actions/runs/48215527970) | Recorded four-destination navigation and corrected the checkpoint. |
+| `cab45903084a696895698dfbb3348a4b7c313a0c` | feat(ui): strengthen share action and install adaptive device styling | red | [48216307206](https://github.com/SakibShahariar/Viloja/actions/runs/48216307206) | Compile error: `install_styles` was called before its component helper had been committed. |
+| `bab4bdbb74a1b41bcd2ced44dcedd8c1325ce156` | style(ui): add theme-aware device identity treatment | green | [48216313305](https://github.com/SakibShahariar/Viloja/actions/runs/48216313305) | Added and exported `install_styles`; cargo check, metadata validation, cargo-deny, and Rust tests passed. |
+| `865b19cc85523643889794f2bf7d06baa70c8e86` | docs: align prototype overview with contextual share navigation | green | [48216401914](https://github.com/SakibShahariar/Viloja/actions/runs/48216401914) | README now reflects the four persistent destinations and contextual Share workspace. |
+| `75a03d0400fe5a0530133c0faf956ec167dd5726` | docs(ui): record implemented four-destination navigation | green | [48216409393](https://github.com/SakibShahariar/Viloja/actions/runs/48216409393) | Updated the redesign brief's implementation status. |
+| `167552dbebb22a1d3d86f7605b3a9a4c657aa6c9` | feat(ui): summarize selected share size | red | [48216746844](https://github.com/SakibShahariar/Viloja/actions/runs/48216746844) | Compile error: the UI referenced `selected_files_summary` before its helper had been committed. |
+| `31b4ce3b71ab82a0f584a9f184ed1da4407317de` | feat(ui): calculate selected file totals | green | [48216752409](https://github.com/SakibShahariar/Viloja/actions/runs/48216752409) | Added the shared count/size summary helper; all CI checks and tests passed. |
+| `406ada0c5245a85c95faf95961d7a01548c2a8ea` | test(ui): verify selected file size summary | green | [48216790607](https://github.com/SakibShahariar/Viloja/actions/runs/48216790607) | cargo check, metadata validation, cargo-deny, and all 63 Rust tests passed, including `selected_file_summary_reports_count_and_total_size`. |
+
+### Failure follow-up
+
+- `cab45903084a696895698dfbb3348a4b7c313a0c`: missing `install_styles` import target; fixed by `bab4bdbb74a1b41bcd2ced44dcedd8c1325ce156`. The fix commit's workflow completed successfully.
+- `167552dbebb22a1d3d86f7605b3a9a4c657aa6c9`: missing `selected_files_summary` helper; fixed by `31b4ce3b71ab82a0f584a9f184ed1da4407317de`. The helper commit and the following test commit completed successfully.
+
+No red or pending run remains unresolved in this reviewed range.
