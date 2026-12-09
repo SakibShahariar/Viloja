@@ -77,10 +77,6 @@ fn install_transfer_styles(window: &adw::ApplicationWindow) {
         ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
          .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
          .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); } \
-         .transfer-title { font-weight: 750; font-size: 26px; letter-spacing: -0.5px; } \
-         .section-title { font-weight: 700; font-size: 16px; } \
-         .page-description, .transfer-hint { opacity: 0.72; } \
-         .page-eyebrow { color: @accent_color; font-size: 11px; font-weight: 750; letter-spacing: 1px; }",
     );
     gtk::style_context_add_provider_for_display(
         &gtk::prelude::WidgetExt::display(window),
@@ -106,7 +102,7 @@ fn render_selected_files(flow: &gtk::FlowBox, rows: &FlowRows, files: &[PathBuf]
     if files.is_empty() {
         let label = gtk::Label::builder()
             .label("No files selected yet")
-            .css_classes(["transfer-hint"])
+            .css_classes(["dim-label"])
             .build();
         flow.insert(&label, -1);
         rows.borrow_mut().push(label.upcast());
@@ -366,31 +362,46 @@ fn device_icon_name(device_type: backend::DeviceType) -> &'static str {
 fn page_heading(title: &str, description: &str) -> gtk::Box {
     let heading = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
+        .spacing(4)
         .build();
     heading.append(
         &gtk::Label::builder()
-            .label("VILOJA")
-            .css_classes(["page-eyebrow"])
-            .xalign(0.0)
-            .build(),
-    );
-    heading.append(
-        &gtk::Label::builder()
             .label(title)
-            .css_classes(["transfer-title"])
+            .css_classes(["title-1"])
             .xalign(0.0)
             .build(),
     );
     heading.append(
         &gtk::Label::builder()
             .label(description)
-            .css_classes(["page-description"])
+            .css_classes(["dim-label"])
             .xalign(0.0)
             .wrap(true)
             .build(),
     );
     heading
+}
+
+fn make_content_page(title: &str, description: &str) -> (gtk::ScrolledWindow, gtk::Box) {
+    let page = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(760)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_top(24)
+        .margin_bottom(32)
+        .build();
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(20)
+        .build();
+    content.append(&page_heading(title, description));
+    clamp.set_child(Some(&content));
+    page.set_child(Some(&clamp));
+    (page, content)
 }
 
 fn format_size(bytes: u64) -> String {
@@ -842,17 +853,6 @@ fn backend_limitations_details() -> adw::PreferencesGroup {
     group
 }
 
-fn empty_state_group(icon: &str, title: &str, description: &str) -> adw::PreferencesGroup {
-    let page = adw::StatusPage::builder()
-        .icon_name(icon)
-        .title(title)
-        .description(description)
-        .build();
-    let group = adw::PreferencesGroup::builder().build();
-    group.add(&page);
-    group
-}
-
 fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> String {
     let availability = match &snapshot.state {
         backend::BackendState::Unavailable { .. } => "unavailable",
@@ -1058,7 +1058,7 @@ fn build_ui(app: &adw::Application) {
         } else {
             "Scanning for nearby devices…"
         })
-        .css_classes(["transfer-hint"])
+        .css_classes(["dim-label"])
         .xalign(0.0)
         .build();
     let refresh_button = gtk::Button::builder()
@@ -1410,7 +1410,7 @@ fn build_ui(app: &adw::Application) {
     );
     let send_selection_status = gtk::Label::builder()
         .label("No files selected yet")
-        .css_classes(["transfer-hint"])
+        .css_classes(["dim-label"])
         .build();
     drop_inner.append(&send_selection_status);
     choose_button.set_child(Some(&drop_inner));
@@ -1428,7 +1428,7 @@ fn build_ui(app: &adw::Application) {
     content.append(
         &gtk::Label::builder()
             .label("Choose a destination")
-            .css_classes(["section-title"])
+            .css_classes(["heading"])
             .xalign(0.0)
             .build(),
     );
@@ -1455,9 +1455,9 @@ fn build_ui(app: &adw::Application) {
     );
 
     // Transfers
-    let transfers = make_page(
+    let (transfers, transfers_content) = make_content_page(
         "Transfers",
-        "Live transfer activity reported by your sharing backends.",
+        "Live activity and incoming requests reported by your sharing backends.",
     );
     render_transfer_activity(
         &transfer_activity_group,
@@ -1471,9 +1471,9 @@ fn build_ui(app: &adw::Application) {
         &incoming_requests,
         &decision_callback,
     );
-    transfers.add(&incoming_group);
-    transfers.add(&transfer_activity_group);
-    transfers.add(&make_card(
+    transfers_content.append(&incoming_group);
+    transfers_content.append(&transfer_activity_group);
+    transfers_content.append(&make_card(
         "About transfer status",
         "A submitted request is not proof of delivery. Progress and completion appear only when a backend reports those events.",
     ));
@@ -1485,12 +1485,13 @@ fn build_ui(app: &adw::Application) {
     );
 
     // History
-    let history = make_page("History", "A record of completed and failed transfers.");
-    history.add(&empty_state_group(
-        "folder-open-symbolic",
-        "History is not available yet",
-        "Viloja does not persist transfer history yet. This page will become useful when local history storage is implemented.",
-    ));
+    let history = adw::StatusPage::builder()
+        .icon_name("folder-open-symbolic")
+        .title("History is not available yet")
+        .description(
+            "Viloja does not persist transfer history yet. Completed and failed transfers will appear here when local history storage is implemented.",
+        )
+        .build();
     stack.add_titled_with_icon(
         &history,
         Some("history"),
