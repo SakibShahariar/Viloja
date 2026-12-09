@@ -12,7 +12,23 @@ pub(super) fn install_styles() {
     };
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
-        ".viloja-device-icon {            min-width: 44px;            min-height: 44px;            padding: 9px;            border-radius: 14px;            background-color: alpha(@accent_bg_color, 0.16);            color: @accent_color;        }",
+        ".viloja-device-icon {\
+            min-width: 44px;\
+            min-height: 44px;\
+            padding: 9px;\
+            border-radius: 14px;\
+            background-color: alpha(@accent_bg_color, 0.16);\
+            color: @accent_color;\
+        }\
+        .viloja-discovery-status {\
+            padding: 10px 12px;\
+            border-radius: 12px;\
+            background-color: alpha(@accent_bg_color, 0.10);\
+        }\
+        .viloja-device-row {\
+            padding-top: 3px;\
+            padding-bottom: 3px;\
+        }",
     );
     gtk::style_context_add_provider_for_display(
         &display,
@@ -470,6 +486,15 @@ pub(super) fn redraw_device_views(
     );
 }
 
+/// Reachable devices are more useful as the first choices in the Nearby view.
+pub(super) fn sorted_nearby_devices(
+    devices: &HashMap<backend::DeviceId, backend::Device>,
+) -> Vec<backend::Device> {
+    let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
+    entries.sort_by_key(|device| (!device.reachable, device.name.to_lowercase()));
+    entries
+}
+
 pub(super) fn render_nearby_devices(
     list: &gtk::ListBox,
     rows: &FlowRows,
@@ -479,8 +504,7 @@ pub(super) fn render_nearby_devices(
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
     clear_list_box(list, rows);
-    let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
-    entries.sort_by_key(|device| device.name.to_lowercase());
+    let entries = sorted_nearby_devices(devices);
     empty_state.set_visible(entries.is_empty());
     list.set_visible(!entries.is_empty());
     if entries.is_empty() {
@@ -496,6 +520,7 @@ pub(super) fn render_nearby_devices(
                 connection_label(&device)
             ))
             .activatable(true)
+            .css_classes(["viloja-device-row"])
             .build();
         let icon = gtk::Box::builder()
             .halign(gtk::Align::Center)
