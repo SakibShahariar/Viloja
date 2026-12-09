@@ -563,12 +563,7 @@ fn build_ui(app: &adw::Application) {
             if let Some(callback) = remove_file_callback_weak.upgrade() {
                 render_selected_files(&list, &rows, &files.borrow(), &callback);
             }
-            let summary = match remaining {
-                0 => "No files selected yet".to_string(),
-                1 => "1 file selected. Tap a device to send.".to_string(),
-                count => format!("{count} files selected. Tap a device to send."),
-            };
-            status.set_label(&summary);
+            status.set_label(&selected_files_summary(&files.borrow()));
             destinations.set_sensitive(remaining > 0);
             button.set_sensitive(send_is_ready(&device, &files));
         }
@@ -905,13 +900,11 @@ fn build_ui(app: &adw::Application) {
                 );
                 button.set_sensitive(send_is_ready(&device, &files));
                 result.set_subtitle("No transfer requested.");
-                if count == 0 {
-                    status.set_label("No usable local files were selected.");
-                } else if count == 1 {
-                    status.set_label("1 file selected. Tap a device to send.");
+                status.set_label(&if count == 0 {
+                    "No usable local files were selected.".to_string()
                 } else {
-                    status.set_label(&format!("{count} files selected. Tap a device to send."));
-                }
+                    selected_files_summary(&selected)
+                });
             }
             dialog.destroy();
         });
