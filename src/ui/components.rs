@@ -428,7 +428,7 @@ pub(super) fn device_icon_name(device_type: backend::DeviceType) -> &'static str
     }
 }
 
-pub(super) fn page_heading(title: &str, description: &str) -> gtk::Box {
+pub(in crate::ui) fn page_heading(title: &str, description: &str) -> gtk::Box {
     let heading = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
@@ -548,7 +548,7 @@ pub(super) fn sorted_nearby_devices(
     entries
 }
 
-pub(super) fn render_nearby_devices(
+pub(in crate::ui) fn render_nearby_devices(
     list: &gtk::ListBox,
     rows: &FlowRows,
     empty_state: &adw::StatusPage,
