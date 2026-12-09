@@ -1,6 +1,6 @@
 use adw::prelude::*;
 use crate::{backends, diagnostics};
-use super::components::*;
+use super::super::components::*;
 use std::sync::mpsc::Sender;
 
 /// Build the Settings destination and connect its local preference controls.
@@ -124,7 +124,7 @@ pub(in crate::ui) fn build(
 
     let copy_diagnostics = make_action_row("Copy diagnostics");
     let view_for_copy = diagnostic_view.clone();
-    let diagnostic_display = gtk::prelude::WidgetExt::display(&window);
+    let diagnostic_display = gtk::prelude::WidgetExt::display(window);
     copy_diagnostics.connect_activated(move |_| {
         let exported = diagnostics::export();
         view_for_copy.set_subtitle(&tail_lines(&exported, 20));

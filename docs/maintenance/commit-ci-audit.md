@@ -492,3 +492,12 @@ The next checkpoint is `51bb6c19d13b75c24e35c0ad7db4a332d170ff1e`. The History d
 | `c4d77f69ee1905d4c6f00fd3022ec580a463892f` | fix(ui): expose History page builder to application module | green | [48221367588](https://github.com/SakibShahariar/Viloja/actions/runs/48221367588) | Widened the builder visibility to the UI module; CI completed successfully. |
 
 The checkpoint is now `c4d77f69ee1905d4c6f00fd3022ec580a463892f`. The next change extracts Settings page construction; issue #21 remains open because persisted preferences and full behavior validation are not yet complete.
+
+### Settings page extraction and follow-up corrections: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `6f9936d38d95e3ba3f1debb84ee787d16e40e226` | refactor(ui): extract Settings destination into page module | red | [48222214173](https://github.com/SakibShahariar/Viloja/actions/runs/48222214173) | `cargo check` found an incorrect sibling-module import and an extra reference passed to `WidgetExt::display`; both are corrected in the follow-up. |
+| `ccaf3b42f1c1c6d73455dd35756928984d26926e` | fix(ui): keep Settings stack registration in application module | pending | [48222250619](https://github.com/SakibShahariar/Viloja/actions/runs/48222250619) | Removed the accidentally duplicated page-stack registration from the extracted builder and kept registration in the app composition module. |
+
+The checkpoint remains `c4d77f69ee1905d4c6f00fd3022ec580a463892f` until the Settings extraction and its corrective commits have final CI results.
