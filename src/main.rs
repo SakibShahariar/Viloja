@@ -1573,10 +1573,6 @@ fn build_ui(app: &adw::Application) {
         }
     });
 
-    let backends_group = adw::PreferencesGroup::builder()
-        .title("Sharing backends")
-        .description("Availability and capabilities are reported by each installed service.")
-        .build();
     // Keep the existing live backend rows in their dedicated group.
     settings.add(&settings_backend_cards);
     settings.add(&backend_limitations_details());
