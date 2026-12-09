@@ -489,7 +489,7 @@ fn render_send_devices(
     rows: &FlowRows,
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
-    files: &Rc<RefCell<Vec<PathBuf>>>,
+    _files: &Rc<RefCell<Vec<PathBuf>>>,
     transfers: &[backend::TransferSnapshot],
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
@@ -525,7 +525,6 @@ fn render_send_devices(
             .title(&device.name)
             .subtitle(&format!("{backend_name} · {state}"))
             .activatable(true)
-            .sensitive(!files.borrow().is_empty())
             .build();
         row.add_prefix(
             &gtk::Image::builder()
@@ -922,6 +921,9 @@ fn build_ui(app: &adw::Application) {
         Rc::new(RefCell::new(HashMap::new()));
 
     let header = adw::HeaderBar::new();
+    let share_action = gtk::Button::from_icon_name("document-send-symbolic");
+    share_action.set_tooltip_text(Some("Share files"));
+    header.pack_start(&share_action);
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
     stack.set_hexpand(true);
@@ -1087,7 +1089,7 @@ fn build_ui(app: &adw::Application) {
         if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
             status_for_nearby.set_subtitle(&format!("Selected destination: {}", device.name));
         }
-        stack_for_nearby.set_visible_child_name("send");
+        stack_for_nearby.set_visible_child_name("share");
     }));
 
     let backends_for_refresh = backends.clone();
@@ -1386,9 +1388,21 @@ fn build_ui(app: &adw::Application) {
         .build();
 
     content.append(&page_heading(
-        "Send files",
-        "Select one or more files, then choose a nearby destination.",
+        "Share files",
+        "Choose what to send and confirm the nearby destination.",
     ));
+    let back_button = gtk::Button::with_label("Back to Nearby");
+    back_button.set_halign(gtk::Align::Start);
+    content.append(&back_button);
+    content.append(
+        &gtk::Label::builder()
+            .label("Recipient")
+            .css_classes(["heading"])
+            .xalign(0.0)
+            .build(),
+    );
+    content.append(&selection_status);
+    content.append(&send_device_group);
 
     let choose_button = gtk::Button::builder()
         .css_classes(["suggested-action"])
@@ -1447,20 +1461,10 @@ fn build_ui(app: &adw::Application) {
     );
     content.append(&file_group);
 
-    content.append(
-        &gtk::Label::builder()
-            .label("Choose a destination")
-            .css_classes(["heading"])
-            .xalign(0.0)
-            .build(),
-    );
-    content.append(&send_device_group);
-
     let transfer_card = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    transfer_card.append(&selection_status);
     transfer_card.append(&send_button);
     transfer_card.append(&send_result_status);
     transfer_card.append(&progress_row);
@@ -1469,7 +1473,15 @@ fn build_ui(app: &adw::Application) {
 
     clamp.set_child(Some(&content));
     send.set_child(Some(&clamp));
-    stack.add_titled_with_icon(&send, Some("send"), "Send files", "document-send-symbolic");
+    stack.add_named(&send, Some("share"));
+    let stack_for_back = stack.clone();
+    back_button.connect_clicked(move |_| {
+        stack_for_back.set_visible_child_name("nearby");
+    });
+    let stack_for_share_action = stack.clone();
+    share_action.connect_clicked(move |_| {
+        stack_for_share_action.set_visible_child_name("share");
+    });
 
     // Transfers
     let (transfers, transfers_content) = make_content_page(
@@ -1677,7 +1689,7 @@ fn build_ui(app: &adw::Application) {
         "Settings",
         "emblem-system-symbolic",
     );
-    stack.set_visible_child_name("send");
+    stack.set_visible_child_name("nearby");
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&stack));
@@ -1694,7 +1706,7 @@ fn build_ui(app: &adw::Application) {
     window.set_content(Some(&toolbar));
 
     // Below this width the header switcher is replaced by a full-width bottom
-    // switcher, keeping all five destinations reachable without a sidebar
+    // switcher, keeping all four destinations reachable without a sidebar
     // competing with the content area.
     window.set_width_request(360);
     window.set_height_request(480);

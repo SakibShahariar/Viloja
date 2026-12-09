@@ -266,7 +266,7 @@ Each phase must remain buildable and keep existing backend behavior intact. Do n
 
 ### Current truth boundary
 
-The application currently has five destinations and a monolithic GTK UI. Quick Share supports outbound transfers with byte progress/terminal events and incoming requests requiring explicit approval; its receive path still needs live-device validation. Valent discovery and outbound submission remain experimental; its tested D-Bus interface does not expose progress or completion. Persistent history, cancellation, resume, and alternative router-free transports are not implemented or verified. The target design must preserve these limits until implementation and evidence change them.
+The application now exposes four persistent destinations (Nearby, Transfers, History, Settings); the share composer is an in-window route opened from Nearby or the global Share action. The GTK page implementation remains concentrated in `src/ui/mod.rs` and will be decomposed incrementally. Quick Share supports outbound transfers with byte progress/terminal events and incoming requests requiring explicit approval; its receive path still needs live-device validation. Valent discovery and outbound submission remain experimental; its tested D-Bus interface does not expose progress or completion. Persistent history, cancellation, resume, and alternative router-free transports are not implemented or verified. The target design must preserve these limits until implementation and evidence change them.
 
 ## Design decision log
 
