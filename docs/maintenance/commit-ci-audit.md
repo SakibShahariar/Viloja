@@ -476,3 +476,10 @@ No unresolved red or pending runs remain through `c81d08252c592afa1483c0beb53396
 | `abe5398c519becb3b358552a61daf61f661ead5d` | feat(history): guide users to current transfer activity | green | [48219876137](https://github.com/SakibShahariar/Viloja/actions/runs/48219876137) | Clarified that history is not persisted and added a direct route to current Transfers activity. All 66 Rust tests passed. |
 
 No unresolved red or pending runs remain through `abe5398c519becb3b358552a61daf61f661ead5d`.
+### Compact-window adaptation and page extraction: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `51bb6c19d13b75c24e35c0ad7db4a332d170ff1e` | feat(ui): adapt nearby and share layouts to compact windows | green | [48220341278](https://github.com/SakibShahariar/Viloja/actions/runs/48220341278) | Verified compact-width header stacking, spacing, and navigation breakpoints; cargo check, metadata validation, cargo-deny, and all 66 Rust tests passed. |
+
+The next checkpoint is `51bb6c19d13b75c24e35c0ad7db4a332d170ff1e`. The History destination is now isolated in a page module; persistence remains unimplemented and issue #20 stays open.
