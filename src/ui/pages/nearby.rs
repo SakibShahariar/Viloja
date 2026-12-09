@@ -1,6 +1,6 @@
 use adw::prelude::*;
 use crate::backend;
-use super::super::components::{render_nearby_devices, BackendSlots, DeviceSelection, FlowRows};
+use super::super::components::{page_heading, render_nearby_devices, BackendSlots, DeviceSelection, FlowRows};
 
 /// Widgets whose state is updated by discovery events in the application layer.
 pub(super) struct NearbyPage {
