@@ -4,7 +4,7 @@ use adw::prelude::*;
 ///
 /// The current release intentionally presents an honest empty state: transfer
 /// snapshots are in-memory only and must not be described as a persistent log.
-pub(super) fn build(stack: &adw::ViewStack) -> gtk::Box {
+pub(in crate::ui) fn build(stack: &adw::ViewStack) -> gtk::Box {
     let history = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
