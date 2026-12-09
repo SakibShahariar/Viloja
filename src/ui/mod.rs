@@ -659,11 +659,7 @@ fn build_ui(app: &adw::Application) {
         stack_for_share_action.set_visible_child_name("share");
     });
 
-    // Transfers
-    let (transfers, transfers_content) = make_content_page(
-        "Transfers",
-        "Review incoming requests and follow the progress each backend can report.",
-    );
+    // Transfer state is prepared here; page layout is owned by its module.
     render_transfer_activity(
         &transfer_activity_group,
         &transfer_activity_rows,
@@ -676,12 +672,7 @@ fn build_ui(app: &adw::Application) {
         &incoming_requests,
         &decision_callback,
     );
-    transfers_content.append(&incoming_group);
-    transfers_content.append(&transfer_activity_group);
-    transfers_content.append(&make_card(
-        "About transfer status",
-        "Submission is not proof of delivery. Byte progress and completion appear only when the selected backend reports them.",
-    ));
+    let transfers = pages::transfers::build(incoming_group, transfer_activity_group);
     stack.add_titled_with_icon(
         &transfers,
         Some("transfers"),
