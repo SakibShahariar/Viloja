@@ -71,20 +71,6 @@ fn make_action_row(title: &str) -> adw::ActionRow {
 type GroupRows = Rc<RefCell<Vec<adw::PreferencesRow>>>;
 type FlowRows = Rc<RefCell<Vec<gtk::Widget>>>;
 
-fn install_transfer_styles(window: &adw::ApplicationWindow) {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_data(
-        ".transfer-drop { min-height: 136px; border-radius: 12px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
-         .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
-         .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); }",
-    );
-    gtk::style_context_add_provider_for_display(
-        &gtk::prelude::WidgetExt::display(window),
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-}
-
 fn clear_group(group: &adw::PreferencesGroup, rows: &GroupRows) {
     for row in rows.borrow_mut().drain(..) {
         group.remove(&row);
@@ -908,8 +894,6 @@ fn build_ui(app: &adw::Application) {
         .default_width(1000)
         .default_height(700)
         .build();
-    install_transfer_styles(&window);
-
     // The application only knows the shared contract and the neutral adapter
     // factory; it never constructs a protocol-specific backend itself.
     let available_backends = backends::default_backends();
@@ -1372,32 +1356,23 @@ fn build_ui(app: &adw::Application) {
     ));
 
     let choose_button = gtk::Button::builder()
-        .css_classes(["transfer-drop"])
+        .css_classes(["suggested-action"])
+        .halign(gtk::Align::Start)
         .build();
-    let drop_inner = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
+    let choose_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
         .spacing(8)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
         .build();
-    drop_inner.append(
-        &gtk::Image::builder()
-            .icon_name("document-open-symbolic")
-            .pixel_size(36)
-            .build(),
-    );
-    drop_inner.append(
-        &gtk::Label::builder()
-            .label("Drop files here or click to choose")
-            .build(),
-    );
+    choose_content.append(&gtk::Image::from_icon_name("document-open-symbolic"));
+    choose_content.append(&gtk::Label::new(Some("Choose files…")));
+    choose_button.set_child(Some(&choose_content));
     let send_selection_status = gtk::Label::builder()
         .label("No files selected yet")
         .css_classes(["dim-label"])
+        .xalign(0.0)
         .build();
-    drop_inner.append(&send_selection_status);
-    choose_button.set_child(Some(&drop_inner));
     content.append(&choose_button);
+    content.append(&send_selection_status);
 
     let file_group = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -1417,7 +1392,7 @@ fn build_ui(app: &adw::Application) {
 
     let transfer_card = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "transfer-card"])
+        .css_classes(["boxed-list"])
         .build();
     transfer_card.append(&selection_status);
     transfer_card.append(&send_button);
