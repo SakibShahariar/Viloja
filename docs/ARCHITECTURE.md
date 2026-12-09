@@ -8,13 +8,15 @@ This document describes Viloja's implemented boundaries and distinguishes them f
 2. **Capabilities are explicit.** The UI asks each backend what it can do instead of assuming feature parity.
 3. **Security decisions stay visible.** Incoming transfers require user approval; trust and identity guarantees remain backend-specific.
 4. **Graceful degradation.** An unavailable backend or unsupported operation should not prevent other backends from working.
-5. **GNOME-first.** Prefer GTK4, libadwaita, GNOME platform conventions, accessibility, and system color-scheme support.
+5. **GTK-native, not guideline-bound.** Prefer GTK4/libadwaita semantics, accessibility, platform integration, and system appearance support; borrow useful interaction and visual principles from other platforms when they improve the task.
 
 ## Implemented architecture
 
 ### Application and shared contract
 
-- `src/main.rs` owns the GTK4/libadwaita window, navigation, device and transfer presentation, and user actions.
+- `src/main.rs` is the application entry point and delegates to `ui::run()`.
+- `src/ui/mod.rs` owns the GTK4/libadwaita application window, navigation, shared view state, backend event routing, and user actions.
+- `src/ui/components.rs` contains reusable row rendering, device/transfer labels, formatting helpers, and backend capability presentation. Page composition remains in `src/ui/mod.rs` and will be separated incrementally.
 - `src/backend.rs` defines the protocol-independent `SharingBackend` contract, backend/device/transfer identifiers, capabilities, lifecycle states, transfer snapshots, and typed errors.
 - `src/backends/mod.rs` constructs the registered adapters. The GTK layer does not instantiate protocol implementations directly.
 - Backends publish device, incoming-request, state, and transfer events through the shared event channel. The UI routes a selected device's send operation to the backend that discovered it.
