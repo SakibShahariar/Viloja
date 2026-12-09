@@ -8,8 +8,8 @@ Viloja aims to bring nearby-device file sharing and useful phone-to-desktop inte
 
 ## Current prototype
 
-- GNOME-native application window with Nearby, Send files, Transfers, History, and Settings pages.
-- Native multi-file chooser and a Send action that submits files to the active backend.
+- GNOME-native application with four persistent destinations: Nearby, Transfers, History, and Settings.
+- Contextual Share workspace, opened from a nearby device or the global Share action, with a native multi-file chooser and explicit recipient confirmation.
 - Incoming Quick Share requests with sender/file details and explicit Accept/Reject actions.
 - Live Quick Share transfer progress and terminal states; Valent sends remain submitted-only.
 - Backend-specific capabilities and status are represented separately so unsupported operations are not presented as available.
@@ -86,7 +86,7 @@ The desktop entry and AppStream metadata are validated with `desktop-file-valida
 ## Planned experience
 
 - **Nearby:** discovered devices and connection status.
-- **Send files:** choose files and a destination device.
+- **Share files:** a contextual in-window workflow for choosing files and confirming a destination; this is implemented rather than a persistent navigation destination.
 - **Incoming transfers:** Quick Share requests can be reviewed and accepted or rejected; other backends may not expose inbound requests.
 - **Transfers:** Quick Share progress and terminal states are available; cancellation controls and transfer history remain planned.
 - **Settings:** backend availability, receiving preferences, and privacy controls.
