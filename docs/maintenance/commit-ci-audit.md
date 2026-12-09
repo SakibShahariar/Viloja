@@ -483,3 +483,12 @@ No unresolved red or pending runs remain through `abe5398c519becb3b358552a61daf6
 | `51bb6c19d13b75c24e35c0ad7db4a332d170ff1e` | feat(ui): adapt nearby and share layouts to compact windows | green | [48220341278](https://github.com/SakibShahariar/Viloja/actions/runs/48220341278) | Verified compact-width header stacking, spacing, and navigation breakpoints; cargo check, metadata validation, cargo-deny, and all 66 Rust tests passed. |
 
 The next checkpoint is `51bb6c19d13b75c24e35c0ad7db4a332d170ff1e`. The History destination is now isolated in a page module; persistence remains unimplemented and issue #20 stays open.
+
+### Page-module extraction and CI correction: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `d7fe2be33141e0def3c36b3004d2b9587f785c8c` | refactor(ui): extract History destination into page module | red | [48221272659](https://github.com/SakibShahariar/Viloja/actions/runs/48221272659) | `cargo check` failed with E0603 because `history::build` was private to its parent module. |
+| `c4d77f69ee1905d4c6f00fd3022ec580a463892f` | fix(ui): expose History page builder to application module | green | [48221367588](https://github.com/SakibShahariar/Viloja/actions/runs/48221367588) | Widened the builder visibility to the UI module; CI completed successfully. |
+
+The checkpoint is now `c4d77f69ee1905d4c6f00fd3022ec580a463892f`. The next change extracts Settings page construction; issue #21 remains open because persisted preferences and full behavior validation are not yet complete.
