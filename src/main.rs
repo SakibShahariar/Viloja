@@ -374,7 +374,7 @@ fn make_content_page(title: &str, description: &str) -> (gtk::ScrolledWindow, gt
         .hexpand(true)
         .build();
     let clamp = adw::Clamp::builder()
-        .maximum_size(760)
+        .maximum_size(980)
         .margin_start(24)
         .margin_end(24)
         .margin_top(24)
@@ -410,6 +410,7 @@ fn redraw_device_views(
     registry: &backend::BackendRegistry,
     nearby_flow: &gtk::ListBox,
     nearby_rows: &FlowRows,
+    nearby_empty_state: &adw::StatusPage,
     nearby_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
     send_flow: &gtk::ListBox,
     send_rows: &FlowRows,
@@ -417,7 +418,14 @@ fn redraw_device_views(
     transfers: &[backend::TransferSnapshot],
     send_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
-    render_nearby_devices(nearby_flow, nearby_rows, devices, registry, nearby_callback);
+    render_nearby_devices(
+        nearby_flow,
+        nearby_rows,
+        nearby_empty_state,
+        devices,
+        registry,
+        nearby_callback,
+    );
     render_send_devices(
         send_flow,
         send_rows,
@@ -432,6 +440,7 @@ fn redraw_device_views(
 fn render_nearby_devices(
     list: &gtk::ListBox,
     rows: &FlowRows,
+    empty_state: &adw::StatusPage,
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
@@ -439,13 +448,9 @@ fn render_nearby_devices(
     clear_list_box(list, rows);
     let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
     entries.sort_by_key(|device| device.name.to_lowercase());
+    empty_state.set_visible(entries.is_empty());
+    list.set_visible(!entries.is_empty());
     if entries.is_empty() {
-        let row = adw::ActionRow::builder()
-            .title("Searching for nearby devices…")
-            .subtitle("Keep both devices nearby and visible.")
-            .build();
-        list.append(&row);
-        rows.borrow_mut().push(row.upcast());
         return;
     }
     for device in entries {
@@ -508,21 +513,13 @@ fn render_send_devices(
         let state = transfers
             .iter()
             .find(|transfer| transfer.device.id == device.id)
-            .map(|transfer| {
-                match transfer.progress_percent() {
-                    Some(percent) => format!(
-                        "{} · {percent}%",
-                        transfer_description(
-                            &transfer.backend,
-                            &transfer.direction,
-                            &transfer.state
-                        )
-                    ),
-                    None => transfer_description(
-                        &transfer.backend,
-                        &transfer.direction,
-                        &transfer.state
-                    ),
+            .map(|transfer| match transfer.progress_percent() {
+                Some(percent) => format!(
+                    "{} · {percent}%",
+                    transfer_description(&transfer.backend, &transfer.direction, &transfer.state)
+                ),
+                None => {
+                    transfer_description(&transfer.backend, &transfer.direction, &transfer.state)
                 }
             })
             .unwrap_or_else(|| connection_label(&device).to_string());
@@ -908,7 +905,7 @@ fn build_ui(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Viloja")
-        .default_width(1000)
+        .default_width(1180)
         .default_height(700)
         .build();
     // The application only knows the shared contract and the neutral adapter
@@ -1026,7 +1023,7 @@ fn build_ui(app: &adw::Application) {
         .hexpand(true)
         .build();
     let nearby_clamp = adw::Clamp::builder()
-        .maximum_size(760)
+        .maximum_size(980)
         .margin_start(24)
         .margin_end(24)
         .margin_top(24)
@@ -1049,20 +1046,35 @@ fn build_ui(app: &adw::Application) {
         .label("Scan again")
         .css_classes(["suggested-action"])
         .sensitive(false)
-        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
         .build();
-    nearby_content.append(&page_heading(
+    let discovery_header = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(12)
+        .build();
+    discovery_header.append(&page_heading(
         "Nearby devices",
         "Choose a device to start sharing. Keep both devices nearby and visible.",
     ));
+    discovery_header.append(&gtk::Box::builder().hexpand(true).build());
+    discovery_header.append(&refresh_button);
+    nearby_content.append(&discovery_header);
     nearby_content.append(&discovery_status);
-    nearby_content.append(&refresh_button);
+    let nearby_empty_state = adw::StatusPage::builder()
+        .icon_name("network-workgroup-symbolic")
+        .title("No nearby devices yet")
+        .description("Your phone will appear here when Quick Share or Valent can discover it. Keep both devices on the same Wi-Fi and visible.")
+        .visible(false)
+        .vexpand(true)
+        .build();
+    nearby_content.append(&nearby_empty_state);
     nearby_content.append(&nearby_device_flow);
     nearby_clamp.set_child(Some(&nearby_content));
     nearby.set_child(Some(&nearby_clamp));
     render_nearby_devices(
         &nearby_device_flow,
         &nearby_device_rows,
+        &nearby_empty_state,
         &known_devices.borrow(),
         &backend_registry.borrow(),
         &nearby_click,
@@ -1088,6 +1100,7 @@ fn build_ui(app: &adw::Application) {
     let status_for_refresh = discovery_status.clone();
     let nearby_flow_for_refresh = nearby_device_flow.clone();
     let nearby_rows_for_refresh = nearby_device_rows.clone();
+    let nearby_empty_for_refresh = nearby_empty_state.clone();
     let registry_for_refresh = backend_registry.clone();
     let nearby_cb_for_refresh = nearby_click.clone();
     refresh_button.connect_clicked(move |_| {
@@ -1096,6 +1109,7 @@ fn build_ui(app: &adw::Application) {
         render_nearby_devices(
             &nearby_flow_for_refresh,
             &nearby_rows_for_refresh,
+            &nearby_empty_for_refresh,
             &devices_for_refresh.borrow(),
             &registry_for_refresh.borrow(),
             &nearby_cb_for_refresh,
@@ -1116,6 +1130,7 @@ fn build_ui(app: &adw::Application) {
     let registry_for_events = backend_registry.clone();
     let nearby_flow_for_events = nearby_device_flow.clone();
     let nearby_rows_for_events = nearby_device_rows.clone();
+    let nearby_empty_for_events = nearby_empty_state.clone();
     let nearby_cb_for_events = nearby_click.clone();
     let settings_cards_for_events = settings_backend_cards.clone();
     let settings_rows_for_events = settings_backend_rows.clone();
@@ -1167,6 +1182,7 @@ fn build_ui(app: &adw::Application) {
                             &registry_for_events.borrow(),
                             &nearby_flow_for_events,
                             &nearby_rows_for_events,
+                            &nearby_empty_for_events,
                             &nearby_cb_for_events,
                             &send_devices_for_events,
                             &send_rows_for_events,
@@ -1198,6 +1214,7 @@ fn build_ui(app: &adw::Application) {
                         &registry_for_events.borrow(),
                         &nearby_flow_for_events,
                         &nearby_rows_for_events,
+                        &nearby_empty_for_events,
                         &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
@@ -1224,6 +1241,7 @@ fn build_ui(app: &adw::Application) {
                         &registry_for_events.borrow(),
                         &nearby_flow_for_events,
                         &nearby_rows_for_events,
+                        &nearby_empty_for_events,
                         &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
@@ -1249,6 +1267,7 @@ fn build_ui(app: &adw::Application) {
                         &registry_for_events.borrow(),
                         &nearby_flow_for_events,
                         &nearby_rows_for_events,
+                        &nearby_empty_for_events,
                         &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
@@ -1324,6 +1343,7 @@ fn build_ui(app: &adw::Application) {
                         &registry_for_events.borrow(),
                         &nearby_flow_for_events,
                         &nearby_rows_for_events,
+                        &nearby_empty_for_events,
                         &nearby_cb_for_events,
                         &send_devices_for_events,
                         &send_rows_for_events,
@@ -1356,7 +1376,7 @@ fn build_ui(app: &adw::Application) {
         .hexpand(true)
         .build();
     let clamp = adw::Clamp::builder()
-        .maximum_size(760)
+        .maximum_size(980)
         .margin_start(24)
         .margin_end(24)
         .margin_top(24)
@@ -1451,12 +1471,7 @@ fn build_ui(app: &adw::Application) {
 
     clamp.set_child(Some(&content));
     send.set_child(Some(&clamp));
-    stack.add_titled_with_icon(
-        &send,
-        Some("send"),
-        "Send files",
-        "document-send-symbolic",
-    );
+    stack.add_titled_with_icon(&send, Some("send"), "Send files", "document-send-symbolic");
 
     // Transfers
     let (transfers, transfers_content) = make_content_page(
@@ -1635,7 +1650,9 @@ fn build_ui(app: &adw::Application) {
 
     let about_group = adw::PreferencesGroup::builder()
         .title("About")
-        .description("Viloja is a native GNOME app for nearby-device discovery and wireless file sharing.")
+        .description(
+            "Viloja is a native GNOME app for nearby-device discovery and wireless file sharing.",
+        )
         .build();
     about_group.add(
         &adw::ActionRow::builder()
@@ -1662,7 +1679,7 @@ fn build_ui(app: &adw::Application) {
         "Settings",
         "emblem-system-symbolic",
     );
-    stack.set_visible_child_name("nearby");
+    stack.set_visible_child_name("send");
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&stack));
@@ -1972,12 +1989,7 @@ fn build_ui(app: &adw::Application) {
             };
             *selected.borrow_mut() = Some(selection.clone());
             *files.borrow_mut() = selected_paths.clone();
-            render_selected_files(
-                &file_group,
-                &file_rows,
-                &selected_paths,
-                &remove_callback,
-            );
+            render_selected_files(&file_group, &file_rows, &selected_paths, &remove_callback);
             destinations.set_sensitive(true);
             if let Some(device) = devices.borrow().get(&selection.device) {
                 selection_status.set_subtitle(&format!("Selected destination: {}", device.name));
