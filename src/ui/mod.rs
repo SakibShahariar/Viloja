@@ -687,14 +687,31 @@ fn build_ui(app: &adw::Application) {
         "document-open-recent-symbolic",
     );
 
-    // History
-    let history = adw::StatusPage::builder()
-        .icon_name("folder-open-symbolic")
-        .title("History is not available yet")
-        .description(
-            "Viloja does not persist transfer history yet. Completed and failed transfers will appear here when local history storage is implemented.",
-        )
+    // History remains a distinct destination, but does not pretend that the
+    // current in-memory transfer list is a persistent archive.
+    let history = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .hexpand(true)
+        .vexpand(true)
         .build();
+    let history_status = adw::StatusPage::builder()
+        .icon_name("folder-open-symbolic")
+        .title("History isn't saved yet")
+        .description(
+            "Current transfer activity is available in Transfers. Viloja does not save a searchable history across restarts yet.",
+        )
+        .vexpand(true)
+        .build();
+    history.append(&history_status);
+    let view_transfers = gtk::Button::with_label("View current transfers");
+    view_transfers.add_css_class("suggested-action");
+    view_transfers.set_halign(gtk::Align::Center);
+    let stack_for_history = stack.clone();
+    view_transfers.connect_clicked(move |_| {
+        stack_for_history.set_visible_child_name("transfers");
+    });
+    history.append(&view_transfers);
     stack.add_titled_with_icon(
         &history,
         Some("history"),
