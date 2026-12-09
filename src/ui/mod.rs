@@ -2,7 +2,7 @@ mod components;
 
 use crate::{backend, backends, diagnostics};
 use adw::prelude::*;
-use components::*;
+use self::components::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
 use std::cell::RefCell;
 use std::collections::HashMap;
