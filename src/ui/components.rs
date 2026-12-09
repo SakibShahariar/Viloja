@@ -438,6 +438,7 @@ pub(super) fn page_heading(title: &str, description: &str) -> gtk::Box {
             .label(title)
             .css_classes(["title-1"])
             .xalign(0.0)
+            .wrap(true)
             .build(),
     );
     heading.append(

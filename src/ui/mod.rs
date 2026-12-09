@@ -194,7 +194,8 @@ fn build_ui(app: &adw::Application) {
         "Share with nearby devices",
         "Select a device to prepare a transfer. Nothing is sent until you confirm.",
     ));
-    discovery_header.append(&gtk::Box::builder().hexpand(true).build());
+    let discovery_header_spacer = gtk::Box::builder().hexpand(true).build();
+    discovery_header.append(&discovery_header_spacer);
     discovery_header.append(&refresh_button);
     nearby_content.append(&discovery_header);
     nearby_content.append(&discovery_status_row);
@@ -911,6 +912,36 @@ fn build_ui(app: &adw::Application) {
     narrow_navigation.add_setter(&switcher_bar, "reveal", Some(&true.to_value()));
     narrow_navigation.add_setter(&header, "title-widget", None);
     window.add_breakpoint(narrow_navigation);
+
+    // Compact content layout: stack the Nearby heading and refresh action,
+    // and reclaim horizontal space on narrow windows without changing the
+    // desktop layout.
+    let compact_content = adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 500sp")
+            .expect("the compact content breakpoint is valid"),
+    );
+    compact_content.add_setter(
+        &discovery_header,
+        "orientation",
+        Some(&gtk::Orientation::Vertical.to_value()),
+    );
+    compact_content.add_setter(
+        &discovery_header_spacer,
+        "visible",
+        Some(&false.to_value()),
+    );
+    compact_content.add_setter(
+        &refresh_button,
+        "halign",
+        Some(&gtk::Align::End.to_value()),
+    );
+    compact_content.add_setter(&nearby_clamp, "margin-start", Some(&16i32.to_value()));
+    compact_content.add_setter(&nearby_clamp, "margin-end", Some(&16i32.to_value()));
+    compact_content.add_setter(&clamp, "margin-start", Some(&16i32.to_value()));
+    compact_content.add_setter(&clamp, "margin-end", Some(&16i32.to_value()));
+    compact_content.add_setter(&nearby_content, "spacing", Some(&16i32.to_value()));
+    compact_content.add_setter(&content, "spacing", Some(&16i32.to_value()));
+    window.add_breakpoint(compact_content);
 
     let chooser_window = window.clone();
     let status_label = send_selection_status.clone();

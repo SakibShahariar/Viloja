@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `c81d08252c592afa1483c0beb53396bd63648592`
+- Checkpoint SHA: `abe5398c519becb3b358552a61daf61f661ead5d`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `c81d08252c592afa1483c0beb53396bd63648592`, including the Settings capability-summary redesign commit. Nearby and Transfers improvements through this checkpoint have completed green CI.
+- Next session: review commits after `abe5398c519becb3b358552a61daf61f661ead5d`, including the compact-window layout refinement. Nearby, Transfers, Settings, and History improvements through this checkpoint have completed green CI.
 
 ## Initial baseline
 
@@ -62,6 +62,7 @@ Initial setup had no confirmed red result. The incremental review below records 
 | 2026-12-09 | UI redesign foundation and interaction pass through `406ada0c5245a85c95faf95961d7a01548c2a8ea` | Reviewed all commits after the `56ef661` checkpoint. Two sequential-edit compile failures were diagnosed and fixed by the following commits; all final descendants passed cargo check, metadata validation, cargo-deny, and 63/63 tests. |
 | 2026-12-09 | Nearby discovery refinement through `128c62c5878ddd3955717f24ef4f60efe367fe15` | Reachable-first ordering, live discovery feedback, and updated empty-state guidance passed cargo check, metadata validation, cargo-deny, and all 64 Rust tests. |
 | 2026-12-09 | Transfers activity refinement through `c81d08252c592afa1483c0beb53396bd63648592` | Animated activity state, byte-aware progress summaries, and incoming action hierarchy passed cargo check, metadata validation, cargo-deny, and all 65 Rust tests. |
+| 2026-12-09 | Settings capability summaries through `232b6e6832b6851fad33817050e9bb291efdb979` | Expandable per-backend capability details and compact summaries passed cargo check, metadata validation, cargo-deny, and all 66 Rust tests. |
 | 2026-12-09 | Settings capability summaries through `232b6e6832b6851fad33817050e9bb291efdb979` | Expandable per-backend capability details and compact summaries passed cargo check, metadata validation, cargo-deny, and all 66 Rust tests. |
 
 
@@ -468,4 +469,10 @@ No unresolved red or pending runs remain through `c81d08252c592afa1483c0beb53396
 |---|---|---|---|---|
 | `232b6e6832b6851fad33817050e9bb291efdb979` | refactor(settings): make backend capabilities expandable | green | [48219448861](https://github.com/SakibShahariar/Viloja/actions/runs/48219448861) | Replaced long capability paragraphs with compact expandable backend summaries and individual capability rows. All 66 Rust tests passed, including `backend_capability_summary_is_compact_and_uses_reported_values`. |
 
-No unresolved red or pending runs remain through `232b6e6832b6851fad33817050e9bb291efdb979`.
+### History empty-state navigation: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `abe5398c519becb3b358552a61daf61f661ead5d` | feat(history): guide users to current transfer activity | green | [48219876137](https://github.com/SakibShahariar/Viloja/actions/runs/48219876137) | Clarified that history is not persisted and added a direct route to current Transfers activity. All 66 Rust tests passed. |
+
+No unresolved red or pending runs remain through `abe5398c519becb3b358552a61daf61f661ead5d`.
