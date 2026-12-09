@@ -86,15 +86,16 @@ Explain backend limitations plainly. Do not add toggles or selectors that are no
 
 ## Current implementation status
 
-The first workspace redesign pass is committed on `main`:
+The current `main` branch has five destinations: Nearby, Send files, Transfers, History, and Settings.
 
-- Replaced the linked top-row tabs with a persistent icon-and-label left navigation for the five existing destinations.
-- Made Nearby the initial page.
-- Established a stronger shared page heading hierarchy and refined the drop target, device cards, and navigation styling.
-- Reorganized Settings into backend status/capabilities, diagnostics, and About sections. Unsupported receiving, download-location, and privacy controls are intentionally not represented as functional preferences.
-- Kept the existing backend capability reporting and submitted-only transfer semantics unchanged.
+- Navigation uses a shared `AdwViewStack` with Libadwaita's `AdwViewSwitcher` in the header on wide windows and `AdwViewSwitcherBar` at the bottom on narrow windows. An `AdwBreakpoint` switches between them; there is no hand-built sidebar or manually synchronized toggle-button state.
+- Nearby is the initial page. Nearby discovery and Send files continue to use the existing backend-neutral device and transfer state.
+- The Send files flow includes a native multi-file chooser, destination selection, and a visible send state. Drag-and-drop and folder selection are not yet implemented.
+- Quick Share inbound requests require explicit Accept/Reject. The receiving folder is configurable in Settings, and the folder can be opened from there. The receive path still needs live-device validation.
+- Settings currently exposes backend capabilities, receiving-folder controls, diagnostics, and About. General preferences and broader privacy/visibility controls are not implemented.
+- Transfers shows incoming requests and backend-reported transfer activity. Persistent History, resume, and cancellation remain unimplemented or unverified.
 
-This is a source-level implementation pass, not a completed visual sign-off. The app has not yet been inspected in a live GNOME session at narrow and laptop widths. Transfers and History retain their honest prototype/empty states, and real persisted general preferences remain future work.
+The navigation change is source-level and follows the documented Libadwaita adaptive-switcher pattern. It still needs a real GNOME visual review at narrow and laptop widths; CI cannot validate layout, focus, or accessibility behavior.
 
 ## Acceptance checklist
 
@@ -117,4 +118,4 @@ Once added, embed the overview sheet and the Nearby-page concept here, and link 
 
 ## Important product truth
 
-At the time this brief was written, Viloja is an early prototype. Outbound sending exists through separate adapters; Quick Share exposes byte-based progress, while Valent reports submitted-only. Inbound reception, persistent history, and cancellation are not implemented or not verified. The UI must communicate these limitations honestly.
+Viloja remains an early prototype with separate backend adapters. Quick Share supports outbound transfers with byte-based progress and completion events, plus inbound requests that require explicit approval. Its receive path uses private temporary files and no-overwrite finalization, but live-device validation and cryptographic digest verification are still outstanding. Valent discovery and outbound submission are experimental; its tested D-Bus interface does not expose progress or completion, so the UI must say “submitted” rather than imply delivery. Persistent history, cancellation, resume, and router-free transports are not implemented or verified. The UI must communicate these backend-specific limits honestly.
