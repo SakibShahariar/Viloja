@@ -405,6 +405,24 @@ pub(super) fn make_content_page(title: &str, description: &str) -> (gtk::Scrolle
     (page, content)
 }
 
+pub(super) fn selected_files_summary(files: &[PathBuf]) -> String {
+    let count = files.len();
+    if count == 0 {
+        return "No files selected yet".to_string();
+    }
+
+    let total_size = files.iter().try_fold(0u64, |total, path| {
+        let size = std::fs::metadata(path).ok()?.len();
+        Some(total.saturating_add(size))
+    });
+    let noun = if count == 1 { "file" } else { "files" };
+
+    match total_size {
+        Some(bytes) => format!("{count} {noun} · {}", format_size(bytes)),
+        None => format!("{count} {noun} · total size unavailable"),
+    }
+}
+
 pub(super) fn format_size(bytes: u64) -> String {
     const KIB: u64 = 1024;
     const MIB: u64 = KIB * 1024;
