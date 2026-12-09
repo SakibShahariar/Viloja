@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `6cb6e9b4cdd9ea53caf32adb698f8f8338251801`
+- Checkpoint SHA: `56ef6612192c1b2c715b389ca869be5b5b7230f2`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `6cb6e9b4cdd9ea53caf32adb698f8f8338251801`. No pending run remains in the reviewed range; older pending runs are superseded by green descendants.
+- Next session: review commits after `56ef6612192c1b2c715b389ca869be5b5b7230f2`, including the architecture/ledger documentation commit that records this checkpoint. No pending run remains in the reviewed range; older pending runs are superseded by green descendants.
 
 ## Initial baseline
 

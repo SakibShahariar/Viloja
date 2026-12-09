@@ -17,6 +17,7 @@ This document describes Viloja's implemented boundaries and distinguishes them f
 - `src/main.rs` is the application entry point and delegates to `ui::run()`.
 - `src/ui/mod.rs` owns the GTK4/libadwaita application window, navigation, shared view state, backend event routing, and user actions.
 - `src/ui/components.rs` contains reusable row rendering, device/transfer labels, formatting helpers, and backend capability presentation. Page composition remains in `src/ui/mod.rs` and will be separated incrementally.
+- The shell exposes four persistent destinations: Nearby, Transfers, History, and Settings. The share composer is an in-window workflow route opened from Nearby or the header Share action.
 - `src/backend.rs` defines the protocol-independent `SharingBackend` contract, backend/device/transfer identifiers, capabilities, lifecycle states, transfer snapshots, and typed errors.
 - `src/backends/mod.rs` constructs the registered adapters. The GTK layer does not instantiate protocol implementations directly.
 - Backends publish device, incoming-request, state, and transfer events through the shared event channel. The UI routes a selected device's send operation to the backend that discovered it.
