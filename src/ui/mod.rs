@@ -15,6 +15,7 @@ use std::time::Duration;
 static NEXT_SUBMISSION_FAILURE_ID: AtomicU64 = AtomicU64::new(1);
 
 fn build_ui(app: &adw::Application) {
+    install_styles();
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Viloja")
@@ -113,8 +114,11 @@ fn build_ui(app: &adw::Application) {
         .valign(gtk::Align::Center)
         .build();
     progress_row.add_suffix(&progress_bar);
-    let send_button = make_action_row("Send to selected device");
+    let send_button = gtk::Button::with_label("Send to selected device");
     send_button.add_css_class("suggested-action");
+    send_button.set_hexpand(true);
+    send_button.set_halign(gtk::Align::Fill);
+    send_button.set_height_request(44);
     send_button.set_sensitive(false);
     let send_state_device = selected_device.clone();
     let send_state_files = selected_files.clone();
@@ -577,13 +581,18 @@ fn build_ui(app: &adw::Application) {
     );
     content.append(&file_group);
 
-    let transfer_card = gtk::ListBox::builder()
+    let transfer_card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .build();
+    let transfer_status = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
+    transfer_status.append(&send_result_status);
+    transfer_status.append(&progress_row);
     transfer_card.append(&send_button);
-    transfer_card.append(&send_result_status);
-    transfer_card.append(&progress_row);
+    transfer_card.append(&transfer_status);
     content.append(&transfer_card);
     content.append(&recent_group);
 
@@ -1143,7 +1152,7 @@ fn build_ui(app: &adw::Application) {
     }));
 
     let device_for_button = selected_device.clone();
-    send_button.connect_activated(move |_| {
+    send_button.connect_clicked(move |_| {
         let Some(selection) = device_for_button.borrow().clone() else {
             return;
         };
