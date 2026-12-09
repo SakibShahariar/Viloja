@@ -1503,18 +1503,16 @@ fn build_ui(app: &adw::Application) {
         "view-history-symbolic",
     );
 
-    // Settings: only expose controls that exist and are wired to real state.
+    // Settings are ordered by everyday importance. Technical details stay
+    // collapsed until the user explicitly opens troubleshooting.
     let settings = make_page(
         "Settings",
-        "Backend status, diagnostics, and application information.",
+        "Choose where received files are saved and manage Viloja's sharing services.",
     );
-    settings.add(&backend_limitations_details());
-
-    settings.add(&settings_backend_cards);
 
     let receiving_group = adw::PreferencesGroup::builder()
         .title("Receiving")
-        .description("Inbound files require your approval and are saved to this folder.")
+        .description("Incoming files always require your approval.")
         .build();
     let folder_row = adw::ActionRow::builder()
         .title("Download folder")
@@ -1575,11 +1573,21 @@ fn build_ui(app: &adw::Application) {
         }
     });
 
+    let backends_group = adw::PreferencesGroup::builder()
+        .title("Sharing backends")
+        .description("Availability and capabilities are reported by each installed service.")
+        .build();
+    // Keep the existing live backend rows in their dedicated group.
+    settings.add(&settings_backend_cards);
+    settings.add(&backend_limitations_details());
+
     let diagnostics_group = adw::PreferencesGroup::builder()
-        .title("Diagnostics")
-        .description(
-            "Entries use fixed event names and numeric counts only. Device names, addresses, tokens, paths, and raw backend errors are excluded.",
-        )
+        .title("Troubleshooting")
+        .description("Optional technical information for diagnosing problems.")
+        .build();
+    let diagnostics_expander = adw::ExpanderRow::builder()
+        .title("Diagnostic logging")
+        .subtitle("Control log detail and inspect or export recent entries.")
         .build();
     let verbosity = adw::ComboRow::builder()
         .title("Log verbosity")
@@ -1593,21 +1601,21 @@ fn build_ui(app: &adw::Application) {
         .build();
     verbosity.set_selected(diagnostics::verbosity_index());
     verbosity.connect_selected_notify(|row| diagnostics::set_verbosity(row.selected()));
-    diagnostics_group.add(&verbosity);
+    diagnostics_expander.add_row(&verbosity);
 
     let diagnostic_view = adw::ActionRow::builder()
         .title("Recent diagnostic entries")
         .subtitle(&tail_lines(&diagnostics::export(), 20))
-        .subtitle_lines(10)
+        .subtitle_lines(8)
         .build();
-    diagnostics_group.add(&diagnostic_view);
+    diagnostics_expander.add_row(&diagnostic_view);
 
     let refresh_diagnostics = make_action_row("Refresh diagnostics");
     let view_for_refresh = diagnostic_view.clone();
     refresh_diagnostics.connect_activated(move |_| {
         view_for_refresh.set_subtitle(&tail_lines(&diagnostics::export(), 20));
     });
-    diagnostics_group.add(&refresh_diagnostics);
+    diagnostics_expander.add_row(&refresh_diagnostics);
 
     let copy_diagnostics = make_action_row("Copy diagnostics");
     let view_for_copy = diagnostic_view.clone();
@@ -1617,7 +1625,7 @@ fn build_ui(app: &adw::Application) {
         view_for_copy.set_subtitle(&tail_lines(&exported, 20));
         diagnostic_display.clipboard().set_text(&exported);
     });
-    diagnostics_group.add(&copy_diagnostics);
+    diagnostics_expander.add_row(&copy_diagnostics);
 
     let clear_diagnostics = make_action_row("Clear diagnostics");
     let view_for_clear = diagnostic_view.clone();
@@ -1625,14 +1633,13 @@ fn build_ui(app: &adw::Application) {
         diagnostics::clear();
         view_for_clear.set_subtitle("No diagnostic entries.");
     });
-    diagnostics_group.add(&clear_diagnostics);
+    diagnostics_expander.add_row(&clear_diagnostics);
+    diagnostics_group.add(&diagnostics_expander);
     settings.add(&diagnostics_group);
 
     let about_group = adw::PreferencesGroup::builder()
-        .title("About Viloja")
-        .description(
-            "A native GNOME application for nearby-device discovery and wireless file sharing.",
-        )
+        .title("About")
+        .description("Viloja is a native GNOME app for nearby-device discovery and wireless file sharing.")
         .build();
     about_group.add(
         &adw::ActionRow::builder()
@@ -1648,7 +1655,7 @@ fn build_ui(app: &adw::Application) {
     );
     about_group.add(
         &adw::ActionRow::builder()
-            .title("Project")
+            .title("Source code")
             .subtitle("github.com/SakibShahariar/Viloja")
             .build(),
     );
