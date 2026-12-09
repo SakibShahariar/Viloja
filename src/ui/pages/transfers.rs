@@ -3,8 +3,8 @@ use super::super::components::{make_card, make_content_page};
 
 /// Compose the Transfers destination from the live request and activity groups.
 pub(in crate::ui) fn build(
-    incoming_group: adw::PreferencesGroup,
-    transfer_activity_group: adw::PreferencesGroup,
+    incoming_group: &adw::PreferencesGroup,
+    transfer_activity_group: &adw::PreferencesGroup,
 ) -> gtk::ScrolledWindow {
     let (page, content) = make_content_page(
         "Transfers",

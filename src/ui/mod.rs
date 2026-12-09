@@ -672,7 +672,7 @@ fn build_ui(app: &adw::Application) {
         &incoming_requests,
         &decision_callback,
     );
-    let transfers = pages::transfers::build(incoming_group, transfer_activity_group);
+    let transfers = pages::transfers::build(&incoming_group, &transfer_activity_group);
     stack.add_titled_with_icon(
         &transfers,
         Some("transfers"),

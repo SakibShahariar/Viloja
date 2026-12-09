@@ -504,3 +504,11 @@ The checkpoint is now `c4d77f69ee1905d4c6f00fd3022ec580a463892f`. The next chang
 | `735c5bb332fc088bc9d0393f58f8ff7245b22ea3` | fix(ui): correct Settings page builder return type | green | [48222751876](https://github.com/SakibShahariar/Viloja/actions/runs/48222751876) | Corrected the PreferencesPage return type and borrowed group argument. cargo check, metadata validation, cargo-deny, and Rust tests all passed. |
 
 The checkpoint is now `735c5bb332fc088bc9d0393f58f8ff7245b22ea3`. The History and Settings page modules compile and pass CI. The Transfers page layout is now being extracted; issue #19 remains open for missing transfer metadata and full runtime validation.
+
+### Transfers page extraction: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `494adc772f7879a2a4a35cb1ef9c785997a5f7fb` | refactor(ui): extract Transfers destination layout | red | [48223154824](https://github.com/SakibShahariar/Viloja/actions/runs/48223154824) | `cargo check` found that the page builder consumed the activity group even though the app's event callbacks still needed to clone it. The builder now borrows both groups. |
+
+The checkpoint remains `735c5bb332fc088bc9d0393f58f8ff7245b22ea3` until the Transfers page extraction and follow-up pass CI.
