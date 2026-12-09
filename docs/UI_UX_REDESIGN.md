@@ -31,8 +31,8 @@ The visual direction is **dark-first GNOME/libadwaita with restrained teal or mi
 ### 2. Send files
 
 - Make the sequence obvious: **choose files → choose destination → send**.
-- Provide a clear drop target and native file chooser action.
-- Show selected files with filename, file type/icon, size, and remove action.
+- Provide a clear native file chooser action. Add drag-and-drop only when the interaction is implemented and validated.
+- Show selected files as native rows with filename, a file icon, size, and a per-file remove action.
 - Make destination selection explicit.
 - Disable Send until required inputs are valid.
 - Report submission failures visibly; distinguish “submitted” from “delivered” or “completed”.
@@ -89,13 +89,15 @@ Explain backend limitations plainly. Do not add toggles or selectors that are no
 The current `main` branch has five destinations: Nearby, Send files, Transfers, History, and Settings.
 
 - Navigation uses a shared `AdwViewStack` with Libadwaita's `AdwViewSwitcher` in the header on wide windows and `AdwViewSwitcherBar` at the bottom on narrow windows. An `AdwBreakpoint` switches between them; there is no hand-built sidebar or manually synchronized toggle-button state.
-- Nearby is the initial page. Nearby discovery and Send files continue to use the existing backend-neutral device and transfer state.
-- The Send files flow includes a native multi-file chooser, destination selection, and a visible send state. Drag-and-drop and folder selection are not yet implemented.
-- Quick Share inbound requests require explicit Accept/Reject. The receiving folder is configurable in Settings, and the folder can be opened from there. The receive path still needs live-device validation.
-- Settings currently exposes backend capabilities, receiving-folder controls, diagnostics, and About. General preferences and broader privacy/visibility controls are not implemented.
-- Transfers shows incoming requests and backend-reported transfer activity. Persistent History, resume, and cancellation remain unimplemented or unverified.
+- Nearby and Send destination pickers use native `GtkListBox` + `AdwActionRow` layouts instead of custom device-card grids. Device names, backend identity, and connection state remain visible in compact rows.
+- Send files uses a native suggested-action file chooser button. Selected files appear in a boxed list with a filename, file icon, size, and per-file remove action; removing the final file disables destination selection and sending. Drag-and-drop and folder sending are not implemented, so the UI does not advertise them.
+- Transfers uses a regular scrolled/clamped content page for incoming requests and backend-reported transfer activity. History uses a direct `AdwStatusPage` empty state; persistent history is not implemented.
+- Settings remains an `AdwPreferencesPage` and exposes backend capabilities, receiving-folder controls, diagnostics, and About. General preferences and broader privacy/visibility controls are not implemented.
+- Page headings use GTK's native `title-1` and `dim-label` styles. The custom application CSS provider was removed so hover, focus, active, and disabled states come from GTK/Libadwaita.
 
-The navigation change is source-level and follows the documented Libadwaita adaptive-switcher pattern. It still needs a real GNOME visual review at narrow and laptop widths; CI cannot validate layout, focus, or accessibility behavior.
+Quick Share inbound requests require explicit Accept/Reject. The receiving folder is configurable in Settings, and the folder can be opened from there. The receive path still needs live-device validation.
+
+These are source-level changes. The app still needs a real GNOME visual, keyboard/focus, and accessibility review at narrow and laptop widths; CI cannot validate those behaviors.
 
 ## Acceptance checklist
 

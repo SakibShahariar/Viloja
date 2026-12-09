@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `c7a664e97fd417c47b89e9263e383a641a1b8ee7`
+- Checkpoint SHA: `6cb6e9b4cdd9ea53caf32adb698f8f8338251801`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `c7a664e97fd417c47b89e9263e383a641a1b8ee7`; carry the pending current-head commit `2fa77acfdef7e96dfe99b134295344af219375e7` forward. The three older pending runs are superseded by green descendants.
+- Next session: review commits after `6cb6e9b4cdd9ea53caf32adb698f8f8338251801`. No pending run remains in the reviewed range; older pending runs are superseded by green descendants.
 
 ## Initial baseline
 
@@ -58,6 +58,7 @@ Initial setup had no confirmed red result. The incremental review below records 
 | Date | Reviewed range / checkpoint | Result summary |
 |---|---|---|
 | 2026-11-02 | Initial checkpoint: `b3bcaef93d7dc12224fd604d6f8d59289f9a8ddf` | Latest commit queried; empty status response recorded as unavailable. Earlier history not retroactively audited. |
+| 2026-12-09 | Incremental review through `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` | Reviewed all 17 commits after the prior checkpoint. Two compile regressions and a yanked serde lockfile failure were investigated and corrected; final descendant CI passed all checks and 62 tests. |
 
 
 ## Incremental audit: 2026-11-04
@@ -363,5 +364,36 @@ Observed outcomes at review time: **55 green, 17 red, 4 pending, 1 unavailable**
 #### Pending and unavailable follow-up
 
 - `4e2167ee5d8c0e5efe78bb7f96d0c0d5d9f9502f` run 48088143499, `f22375bc5f7e263ab12a456f1ebf5511e0d22d73` run 48088844318, and `121f148d4b3ae000f5f6dacce1bd5b2fac0f886f` run 48091575256 remained pending in the Actions API but are superseded by green descendants listed above.
-- Current head `2fa77acfdef7e96dfe99b134295344af219375e7`, run [48093017340](https://github.com/SakibShahariar/Viloja/actions/runs/48093017340), is pending. It contains immediate send-submission failure retention; do not treat that change as CI-verified until this run completes.
+- The previously pending `2fa77acfdef7e96dfe99b134295344af219375e7` run [48093017340](https://github.com/SakibShahariar/Viloja/actions/runs/48093017340) completed successfully and is recorded in the 2026-12-09 incremental audit below.
 - Commit `bd3329b88f3d480b7580a66d7cbabe400c2b7fb1` had no matching workflow run in the retrieved Actions history and remains **unavailable**, not green.
+
+### Incremental audit: 2026-12-09
+
+Reviewed every commit after checkpoint `c7a664e97fd417c47b89e9263e383a641a1b8ee7` through `6cb6e9b4cdd9ea53caf32adb698f8f8338251801`. All associated push runs reached a final state.
+
+| Date | Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|---|
+| 2026-12-08 | `2fa77acfdef7e96dfe99b134295344af219375e7` | fix(ui): retain retryable submission failures in transfer activity | **green** | [48093017340](https://github.com/SakibShahariar/Viloja/actions/runs/48093017340) | Completed after the previous ledger snapshot; full Rust CI passed. |
+| 2026-12-08 | `ad3b8062082d2b2793380989e0aac2b996e791ce` | docs: update dependency requirements and commit CI ledger | **green** | [48094276769](https://github.com/SakibShahariar/Viloja/actions/runs/48094276769) |  |
+| 2026-12-08 | `86f791defbf81b9f2ddee435f185b73c6bba5d0d` | style(ui): format failed submission handling | **green** | [48094880584](https://github.com/SakibShahariar/Viloja/actions/runs/48094880584) |  |
+| 2026-12-08 | `4233c8f9418351ba482f4bf0c19e51f6d0a3393a` | fix(ui): retain submission failures after device loss | **red** | [48095366639](https://github.com/SakibShahariar/Viloja/actions/runs/48095366639) | Rust compile failed on a mismatched closing delimiter in the send handler; corrected by the following retained-failure block fix. |
+| 2026-12-08 | `f26e66310b0b067725d493e2e0465fde44871ef4` | fix(ui): close retained-failure block in send handler | **green** | [48104788354](https://github.com/SakibShahariar/Viloja/actions/runs/48104788354) | cargo check, metadata, cargo-deny, and tests passed; resolves the preceding compile regression. |
+| 2026-12-08 | `01d30d60220e1c2057d60ddab3ab446cb4559b2c` | feat(receiving): configurable download folder, Open folder, dismiss requests | **green** | [48106887109](https://github.com/SakibShahariar/Viloja/actions/runs/48106887109) |  |
+| 2026-12-08 | `1c15f4f67c2bb5f17f149d5b2634b74c2d976441` | fix(ui): place action rows in a ListBox | **green** | [48111876290](https://github.com/SakibShahariar/Viloja/actions/runs/48111876290) |  |
+| 2026-12-09 | `a411441aa76d1d93ce8ac48cedaf4b4fc8620b97` | refactor(ui): use adaptive native page navigation | **red** | [48202487929](https://github.com/SakibShahariar/Viloja/actions/runs/48202487929) | cargo check and metadata passed; cargo-deny rejected yanked serde 1.0.229, so tests were skipped. |
+| 2026-12-09 | `e5ac440a0641969ffd05865dddd1998604cc1951` | docs(ui): sync redesign brief with current app | **red** | [48202493849](https://github.com/SakibShahariar/Viloja/actions/runs/48202493849) | Same yanked serde cargo-deny failure; source checks passed. |
+| 2026-12-09 | `872179ac5824a14e7eb43ea14203e269e8d94cb6` | refactor(ui): present devices in native list rows | **red** | [48203015328](https://github.com/SakibShahariar/Viloja/actions/runs/48203015328) | cargo check and metadata passed; same yanked serde cargo-deny failure. |
+| 2026-12-09 | `be24fad004bf47a8b20f6a06ed4e80d6fa3a95f1` | refactor(ui): use native content and status pages | **red** | [48203308083](https://github.com/SakibShahariar/Viloja/actions/runs/48203308083) | Rust compile failed because the CSS provider string lost its closing quote during CSS cleanup. |
+| 2026-12-09 | `cdee5a00a7e7ba81a4fd6c1f4cdd00e0c247bf54` | fix(ui): close shared style provider string | **red** | [48203635791](https://github.com/SakibShahariar/Viloja/actions/runs/48203635791) | cargo check and metadata passed; same yanked serde cargo-deny failure. |
+| 2026-12-09 | `123cd325a89480f4d76a885d36db64d13c53b467` | refactor(ui): show selected files in native rows | **red** | [48203985103](https://github.com/SakibShahariar/Viloja/actions/runs/48203985103) | cargo check and metadata passed; same yanked serde cargo-deny failure. |
+| 2026-12-09 | `46a07ef32e38d8dcd51175c2f4be3f9257e32a94` | refactor(ui): use native file picker action | **red** | [48204315860](https://github.com/SakibShahariar/Viloja/actions/runs/48204315860) | cargo check and metadata passed; same yanked serde cargo-deny failure. |
+| 2026-12-09 | `ea58164ad943930c5ec0bfb4cd0885d79d950c51` | feat(ui): allow removing selected files | **red** | [48204644360](https://github.com/SakibShahariar/Viloja/actions/runs/48204644360) | cargo check and metadata passed; same yanked serde cargo-deny failure. |
+| 2026-12-09 | `2901dc201d59dd24f4e9785f0eb4935168af3859` | fix(deps): avoid yanked serde lockfile versions | **red** | [48205010817](https://github.com/SakibShahariar/Viloja/actions/runs/48205010817) | First lockfile downgrade attempt failed `cargo check --locked` because the `syn` dependency was ambiguous while both syn 2 and syn 3 were locked. |
+| 2026-12-09 | `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` | fix(deps): qualify serde derive syn lock entry | **green** | [48205183830](https://github.com/SakibShahariar/Viloja/actions/runs/48205183830) | Updated serde/serde_core/serde_derive to non-yanked 1.0.228 and qualified `syn 2.0.119`; cargo check, metadata, cargo-deny, and all 62 tests passed. |
+
+#### Red-cross investigations and verified resolutions
+
+- **Retained send failure block:** `4233c8f9418351ba482f4bf0c19e51f6d0a3393a`, run [48095366639](https://github.com/SakibShahariar/Viloja/actions/runs/48095366639), failed Rust compilation due to a mismatched closing delimiter in `src/main.rs`. The block was corrected in `f26e66310b0b067725d493e2e0465fde44871ef4`; run [48104788354](https://github.com/SakibShahariar/Viloja/actions/runs/48104788354) passed.
+- **CSS provider string boundary:** `be24fad004bf47a8b20f6a06ed4e80d6fa3a95f1`, run [48203308083](https://github.com/SakibShahariar/Viloja/actions/runs/48203308083), failed with E0765 because a CSS cleanup removed the string's closing quote. The boundary was restored in `cdee5a00a7e7ba81a4fd6c1f4cdd00e0c247bf54`; its cargo check and metadata passed, while cargo-deny independently remained red due to the yanked serde lock entries described below.
+- **Yanked serde lock entries:** runs [48202487929](https://github.com/SakibShahariar/Viloja/actions/runs/48202487929), [48202493849](https://github.com/SakibShahariar/Viloja/actions/runs/48202493849), [48203015328](https://github.com/SakibShahariar/Viloja/actions/runs/48203015328), [48203635791](https://github.com/SakibShahariar/Viloja/actions/runs/48203635791), [48203985103](https://github.com/SakibShahariar/Viloja/actions/runs/48203985103), [48204315860](https://github.com/SakibShahariar/Viloja/actions/runs/48204315860), and [48204644360](https://github.com/SakibShahariar/Viloja/actions/runs/48204644360) all failed cargo-deny because the existing lockfile selected serde 1.0.229, serde_core 1.0.229, and serde_derive 1.0.229 after those crates had been yanked upstream. The first downgrade in `2901dc201d59dd24f4e9785f0eb4935168af3859` was incomplete because it did not disambiguate syn 2 from syn 3. Commit `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` corrected the lock entry to `syn 2.0.119` and moved all three serde packages to 1.0.228. Run [48205183830](https://github.com/SakibShahariar/Viloja/actions/runs/48205183830) passed cargo check, metadata validation, cargo-deny, and all 62 Rust tests, resolving the full failure chain.
+
