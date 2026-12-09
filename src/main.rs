@@ -77,11 +77,6 @@ fn install_transfer_styles(window: &adw::ApplicationWindow) {
         ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
          .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
          .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); } \
-         .device-card { min-width: 230px; min-height: 92px; padding: 14px; border-radius: 14px; text-align: left; } \
-         .device-card:hover { background-color: alpha(@accent_bg_color, 0.18); } \
-         .device-icon { color: @accent_color; } \
-         .device-name { font-weight: 700; font-size: 14px; } \
-         .device-meta { opacity: 0.72; font-size: 12px; } \
          .transfer-title { font-weight: 750; font-size: 26px; letter-spacing: -0.5px; } \
          .section-title { font-weight: 700; font-size: 16px; } \
          .page-description, .transfer-hint { opacity: 0.72; } \
@@ -335,6 +330,12 @@ fn clear_flow(flow: &gtk::FlowBox, rows: &FlowRows) {
     }
 }
 
+fn clear_list_box(list: &gtk::ListBox, rows: &FlowRows) {
+    for widget in rows.borrow_mut().drain(..) {
+        list.remove(&widget);
+    }
+}
+
 fn tail_lines(text: &str, limit: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
@@ -410,10 +411,10 @@ fn format_size(bytes: u64) -> String {
 fn redraw_device_views(
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
-    nearby_flow: &gtk::FlowBox,
+    nearby_flow: &gtk::ListBox,
     nearby_rows: &FlowRows,
     nearby_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
-    send_flow: &gtk::FlowBox,
+    send_flow: &gtk::ListBox,
     send_rows: &FlowRows,
     files: &Rc<RefCell<Vec<PathBuf>>>,
     transfers: &[backend::TransferSnapshot],
@@ -432,80 +433,59 @@ fn redraw_device_views(
 }
 
 fn render_nearby_devices(
-    flow: &gtk::FlowBox,
+    list: &gtk::ListBox,
     rows: &FlowRows,
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
-    clear_flow(flow, rows);
+    clear_list_box(list, rows);
     let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
     entries.sort_by_key(|device| device.name.to_lowercase());
     if entries.is_empty() {
-        let label = gtk::Label::builder()
-            .label("Searching for nearby devices…")
-            .css_classes(["transfer-hint"])
+        let row = adw::ActionRow::builder()
+            .title("Searching for nearby devices…")
+            .subtitle("Keep both devices nearby and visible.")
             .build();
-        flow.insert(&label, -1);
-        rows.borrow_mut().push(label.upcast());
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
         return;
     }
     for device in entries {
         let backend_name = backend_display_name(registry, &device.backend);
-        let card = gtk::Button::builder().css_classes(["device-card"]).build();
-        let inner = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .valign(gtk::Align::Center)
+        let row = adw::ActionRow::builder()
+            .title(&device.name)
+            .subtitle(&format!(
+                "{} · {backend_name} · {}",
+                device_type_label(device.device_type),
+                connection_label(&device)
+            ))
+            .activatable(true)
             .build();
-        inner.append(
+        row.add_prefix(
             &gtk::Image::builder()
                 .icon_name(device_icon_name(device.device_type))
-                .pixel_size(30)
-                .css_classes(["device-icon"])
+                .pixel_size(24)
                 .build(),
         );
-        let details = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
-            .hexpand(true)
-            .build();
-        details.append(
-            &gtk::Label::builder()
-                .label(&device.name)
-                .css_classes(["device-name"])
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .xalign(0.0)
-                .build(),
-        );
-        details.append(
-            &gtk::Label::builder()
-                .label(&format!("{backend_name} · {}", connection_label(&device)))
-                .css_classes(["device-meta"])
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .xalign(0.0)
-                .build(),
-        );
-        inner.append(&details);
-        inner.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-        card.set_child(Some(&inner));
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         let selection = DeviceSelection {
             backend: device.backend.clone(),
             device: device.id.clone(),
         };
         let callback = callback.clone();
-        card.connect_clicked(move |_| {
+        row.connect_activated(move |_| {
             if let Some(open) = callback.borrow().as_ref() {
                 open(selection.clone());
             }
         });
-        flow.insert(&card, -1);
-        rows.borrow_mut().push(card.upcast());
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
     }
 }
 
 fn render_send_devices(
-    flow: &gtk::FlowBox,
+    list: &gtk::ListBox,
     rows: &FlowRows,
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
@@ -513,16 +493,16 @@ fn render_send_devices(
     transfers: &[backend::TransferSnapshot],
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
-    clear_flow(flow, rows);
+    clear_list_box(list, rows);
     let mut entries: Vec<backend::Device> = devices.values().cloned().collect();
     entries.sort_by_key(|device| device.name.to_lowercase());
     if entries.is_empty() {
-        let label = gtk::Label::builder()
-            .label("Searching for nearby devices…")
-            .css_classes(["transfer-hint"])
+        let row = adw::ActionRow::builder()
+            .title("No destination available")
+            .subtitle("Nearby devices will appear here when discovery finds them.")
             .build();
-        flow.insert(&label, -1);
-        rows.borrow_mut().push(label.upcast());
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
         return;
     }
 
@@ -531,73 +511,50 @@ fn render_send_devices(
         let state = transfers
             .iter()
             .find(|transfer| transfer.device.id == device.id)
-            .and_then(|transfer| {
-                transfer.progress_percent().map(|percent| {
-                    format!(
-                        "{} · {}%",
+            .map(|transfer| {
+                match transfer.progress_percent() {
+                    Some(percent) => format!(
+                        "{} · {percent}%",
                         transfer_description(
                             &transfer.backend,
                             &transfer.direction,
                             &transfer.state
-                        ),
-                        percent
-                    )
-                })
+                        )
+                    ),
+                    None => transfer_description(
+                        &transfer.backend,
+                        &transfer.direction,
+                        &transfer.state
+                    ),
+                }
             })
             .unwrap_or_else(|| connection_label(&device).to_string());
-        let card = gtk::Button::builder()
-            .css_classes(["device-card"])
+        let row = adw::ActionRow::builder()
+            .title(&device.name)
+            .subtitle(&format!("{backend_name} · {state}"))
+            .activatable(true)
             .sensitive(!files.borrow().is_empty())
             .build();
-        let inner = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .valign(gtk::Align::Center)
-            .build();
-        inner.append(
+        row.add_prefix(
             &gtk::Image::builder()
                 .icon_name(device_icon_name(device.device_type))
-                .pixel_size(28)
-                .css_classes(["device-icon"])
+                .pixel_size(24)
                 .build(),
         );
-        let details = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
-            .hexpand(true)
-            .build();
-        details.append(
-            &gtk::Label::builder()
-                .label(&device.name)
-                .css_classes(["device-name"])
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .xalign(0.0)
-                .build(),
-        );
-        details.append(
-            &gtk::Label::builder()
-                .label(&format!("{backend_name} · {state}"))
-                .css_classes(["device-meta"])
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .xalign(0.0)
-                .build(),
-        );
-        inner.append(&details);
-        inner.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-        card.set_child(Some(&inner));
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
 
         let selection = DeviceSelection {
             backend: device.backend.clone(),
             device: device.id.clone(),
         };
         let callback = callback.clone();
-        card.connect_clicked(move |_| {
+        row.connect_activated(move |_| {
             if let Some(send) = callback.borrow().as_ref() {
                 send(selection.clone());
             }
         });
-        flow.insert(&card, -1);
-        rows.borrow_mut().push(card.upcast());
+        list.append(&row);
+        rows.borrow_mut().push(row.upcast());
     }
 }
 
@@ -1042,17 +999,13 @@ fn build_ui(app: &adw::Application) {
         .description("Availability and capabilities reported by each installed adapter.")
         .build();
     let settings_backend_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
-    let send_device_group = gtk::FlowBox::builder()
-        .orientation(gtk::Orientation::Horizontal)
+    let send_device_group = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .row_spacing(12)
-        .column_spacing(12)
+        .css_classes(["boxed-list"])
         .build();
-    let nearby_device_flow = gtk::FlowBox::builder()
-        .orientation(gtk::Orientation::Horizontal)
+    let nearby_device_flow = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .row_spacing(12)
-        .column_spacing(12)
+        .css_classes(["boxed-list"])
         .build();
     let progress_row = adw::ActionRow::builder()
         .title("Transfer progress")
