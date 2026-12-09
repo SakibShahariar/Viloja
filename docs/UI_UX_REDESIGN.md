@@ -63,7 +63,7 @@ The target application has four persistent destinations:
 
 **Send files is a task flow, not a permanent destination.** Start it from Nearby or the global Share action. The composer can be a dedicated in-window page/route so Back returns to the previous context. It must not become a modal maze or lose the selected recipient when users go back to add files.
 
-This is an intentional change from the current five-destination stack. Keep the current implementation until the new flow is wired end-to-end; do not temporarily hide a working destination or expose a dead-end route.
+**Implementation status:** the current `main` branch now uses four persistent destinations (Nearby, Transfers, History, Settings) and a named in-window `share` route. Nearby device selection opens the composer, the global Share action opens it directly, and Back returns to Nearby. The composer currently shows the selected recipient and allows another recipient to be chosen from the available-device list. This is a working navigation flow, not a claim that persistent history or every proposed composer enhancement is complete.
 
 ### Global shell
 
