@@ -6,6 +6,21 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+pub(super) fn install_styles() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(
+        ".viloja-device-icon {            min-width: 44px;            min-height: 44px;            padding: 9px;            border-radius: 14px;            background-color: alpha(@accent_bg_color, 0.16);            color: @accent_color;        }",
+    );
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
 /// A device selection is scoped to the backend that discovered it, so a send
 /// request can be routed to the correct adapter.
 #[derive(Clone)]
@@ -464,12 +479,18 @@ pub(super) fn render_nearby_devices(
             ))
             .activatable(true)
             .build();
-        row.add_prefix(
+        let icon = gtk::Box::builder()
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .css_classes(["viloja-device-icon"])
+            .build();
+        icon.append(
             &gtk::Image::builder()
                 .icon_name(device_icon_name(device.device_type))
                 .pixel_size(24)
                 .build(),
         );
+        row.add_prefix(&icon);
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         let selection = DeviceSelection {
             backend: device.backend.clone(),
@@ -528,12 +549,18 @@ pub(super) fn render_send_devices(
             .subtitle(&format!("{backend_name} · {state}"))
             .activatable(true)
             .build();
-        row.add_prefix(
+        let icon = gtk::Box::builder()
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .css_classes(["viloja-device-icon"])
+            .build();
+        icon.append(
             &gtk::Image::builder()
                 .icon_name(device_icon_name(device.device_type))
                 .pixel_size(24)
                 .build(),
         );
+        row.add_prefix(&icon);
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
 
         let selection = DeviceSelection {
