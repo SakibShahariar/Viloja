@@ -3,21 +3,21 @@ use crate::backend;
 use super::super::components::{page_heading, render_nearby_devices, DeviceSelection, FlowRows};
 
 /// Widgets whose state is updated by discovery events in the application layer.
-pub(super) struct NearbyPage {
-    pub(super) page: gtk::ScrolledWindow,
-    pub(super) discovery_status: gtk::Label,
-    pub(super) discovery_spinner: gtk::Spinner,
-    pub(super) refresh_button: gtk::Button,
-    pub(super) empty_state: adw::StatusPage,
-    pub(super) clamp: adw::Clamp,
-    pub(super) content: gtk::Box,
-    pub(super) header: gtk::Box,
-    pub(super) header_spacer: gtk::Box,
+pub(in crate::ui) struct NearbyPage {
+    pub(in crate::ui) page: gtk::ScrolledWindow,
+    pub(in crate::ui) discovery_status: gtk::Label,
+    pub(in crate::ui) discovery_spinner: gtk::Spinner,
+    pub(in crate::ui) refresh_button: gtk::Button,
+    pub(in crate::ui) empty_state: adw::StatusPage,
+    pub(in crate::ui) clamp: adw::Clamp,
+    pub(in crate::ui) content: gtk::Box,
+    pub(in crate::ui) header: gtk::Box,
+    pub(in crate::ui) header_spacer: gtk::Box,
 }
 
 /// Compose the Nearby scanner while leaving backend lifecycle and event handling
 /// in the application module.
-pub(super) fn build(
+pub(in crate::ui) fn build(
     discovery_active: bool,
     device_flow: &gtk::ListBox,
     device_rows: &FlowRows,
