@@ -153,15 +153,33 @@ fn build_ui(app: &adw::Application) {
         .orientation(gtk::Orientation::Vertical)
         .spacing(20)
         .build();
+    let discovery_active = !backends.borrow().is_empty();
     let discovery_status = gtk::Label::builder()
-        .label(if backends.borrow().is_empty() {
-            "No sharing backends available."
-        } else {
+        .label(if discovery_active {
             "Scanning for nearby devices…"
+        } else {
+            "No sharing backends available."
         })
         .css_classes(["dim-label"])
         .xalign(0.0)
+        .hexpand(true)
         .build();
+    let discovery_spinner = gtk::Spinner::builder()
+        .width_request(18)
+        .height_request(18)
+        .visible(discovery_active)
+        .build();
+    if discovery_active {
+        discovery_spinner.start();
+    }
+    let discovery_status_row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(10)
+        .valign(gtk::Align::Center)
+        .css_classes(["viloja-discovery-status"])
+        .build();
+    discovery_status_row.append(&discovery_spinner);
+    discovery_status_row.append(&discovery_status);
     let refresh_button = gtk::Button::builder()
         .label("Scan again")
         .css_classes(["suggested-action"])
@@ -173,17 +191,24 @@ fn build_ui(app: &adw::Application) {
         .spacing(12)
         .build();
     discovery_header.append(&page_heading(
-        "Nearby devices",
-        "Choose a device to start sharing. Keep both devices nearby and visible.",
+        "Share with nearby devices",
+        "Select a device to prepare a transfer. Nothing is sent until you confirm.",
     ));
     discovery_header.append(&gtk::Box::builder().hexpand(true).build());
     discovery_header.append(&refresh_button);
     nearby_content.append(&discovery_header);
-    nearby_content.append(&discovery_status);
+    nearby_content.append(&discovery_status_row);
+    nearby_content.append(
+        &gtk::Label::builder()
+            .label("Available devices")
+            .css_classes(["title-3"])
+            .xalign(0.0)
+            .build(),
+    );
     let nearby_empty_state = adw::StatusPage::builder()
         .icon_name("network-workgroup-symbolic")
-        .title("No nearby devices yet")
-        .description("Your phone will appear here when Quick Share or Valent can discover it. Keep both devices on the same Wi-Fi and visible.")
+        .title("No devices found yet")
+        .description("Keep the receiving device awake and visible. It will appear here when an available sharing backend discovers it.")
         .visible(false)
         .vexpand(true)
         .build();
@@ -218,6 +243,7 @@ fn build_ui(app: &adw::Application) {
     let devices_for_refresh = known_devices.clone();
     let selected_for_refresh = selected_device.clone();
     let status_for_refresh = discovery_status.clone();
+    let spinner_for_refresh = discovery_spinner.clone();
     let nearby_flow_for_refresh = nearby_device_flow.clone();
     let nearby_rows_for_refresh = nearby_device_rows.clone();
     let nearby_empty_for_refresh = nearby_empty_state.clone();
@@ -235,6 +261,8 @@ fn build_ui(app: &adw::Application) {
             &nearby_cb_for_refresh,
         );
         status_for_refresh.set_label("Scanning for nearby devices…");
+        spinner_for_refresh.set_visible(true);
+        spinner_for_refresh.start();
         button_for_refresh.set_sensitive(false);
         start_backends(
             backends_for_refresh.clone(),
@@ -247,6 +275,7 @@ fn build_ui(app: &adw::Application) {
     let devices_for_events = known_devices.clone();
     let selected_for_events = selected_device.clone();
     let status_for_events = discovery_status.clone();
+    let spinner_for_events = discovery_spinner.clone();
     let registry_for_events = backend_registry.clone();
     let nearby_flow_for_events = nearby_device_flow.clone();
     let nearby_rows_for_events = nearby_device_rows.clone();
@@ -283,15 +312,24 @@ fn build_ui(app: &adw::Application) {
             match event {
                 backend::BackendEvent::StateChanged(state) => match state {
                     backend::BackendState::Starting => {
-                        status_for_events.set_label("Scanning…");
+                        status_for_events.set_label("Scanning for nearby devices…");
+                        spinner_for_events.set_visible(true);
+                        spinner_for_events.start();
                     }
                     backend::BackendState::Running => {
                         let count = devices_for_events.borrow().len();
-                        status_for_events.set_label(&if count == 0 {
-                            "No devices yet — keep nearby devices visible.".into()
+                        if count == 0 {
+                            status_for_events.set_label("Looking for nearby devices…");
+                            spinner_for_events.set_visible(true);
+                            spinner_for_events.start();
                         } else {
-                            format!("{count} device{} found", if count == 1 { "" } else { "s" })
-                        });
+                            spinner_for_events.stop();
+                            spinner_for_events.set_visible(false);
+                            status_for_events.set_label(&format!(
+                                "{count} device{} found",
+                                if count == 1 { "" } else { "s" }
+                            ));
+                        }
                     }
                     backend::BackendState::Unavailable { .. }
                     | backend::BackendState::Failed { .. } => {
@@ -310,6 +348,8 @@ fn build_ui(app: &adw::Application) {
                             &transfers_for_events.borrow(),
                             &send_cb_for_events,
                         );
+                        spinner_for_events.stop();
+                        spinner_for_events.set_visible(false);
                         status_for_events.set_label("Backend unavailable — retrying");
                         diagnostics::record(
                             DiagnosticLevel::Error,
@@ -317,9 +357,13 @@ fn build_ui(app: &adw::Application) {
                         );
                     }
                     backend::BackendState::Stopped => {
+                        spinner_for_events.stop();
+                        spinner_for_events.set_visible(false);
                         status_for_events.set_label("Discovery stopped");
                     }
                     backend::BackendState::Stopping => {
+                        spinner_for_events.stop();
+                        spinner_for_events.set_visible(false);
                         status_for_events.set_label("Stopping discovery…");
                     }
                 },
@@ -342,6 +386,8 @@ fn build_ui(app: &adw::Application) {
                         &transfers_for_events.borrow(),
                         &send_cb_for_events,
                     );
+                    spinner_for_events.stop();
+                    spinner_for_events.set_visible(false);
                     let count = devices.len();
                     status_for_events.set_label(&format!(
                         "{count} device{} found",
@@ -370,10 +416,18 @@ fn build_ui(app: &adw::Application) {
                         &send_cb_for_events,
                     );
                     let count = devices_for_events.borrow().len();
-                    status_for_events.set_label(&format!(
-                        "{count} device{} found",
-                        if count == 1 { "" } else { "s" }
-                    ));
+                    if count == 0 {
+                        status_for_events.set_label("No devices currently visible — scanning…");
+                        spinner_for_events.set_visible(true);
+                        spinner_for_events.start();
+                    } else {
+                        status_for_events.set_label(&format!(
+                            "{count} device{} found",
+                            if count == 1 { "" } else { "s" }
+                        ));
+                        spinner_for_events.stop();
+                        spinner_for_events.set_visible(false);
+                    }
                 }
                 backend::BackendEvent::BackendSnapshotChanged(snapshot) => {
                     registry_for_events.borrow_mut().register(snapshot);
@@ -1374,6 +1428,23 @@ mod tests {
 
         *device.borrow_mut() = None;
         assert!(!send_is_ready(&device, &files));
+    }
+
+    #[test]
+    fn nearby_sort_places_reachable_devices_before_offline_devices() {
+        let mut offline = backend_device("Alpha offline");
+        offline.reachable = false;
+        let mut devices = HashMap::new();
+        devices.insert(backend_device("Zulu").id.clone(), backend_device("Zulu"));
+        devices.insert(offline.id.clone(), offline);
+        devices.insert(backend_device("Beta").id.clone(), backend_device("Beta"));
+
+        let names: Vec<_> = sorted_nearby_devices(&devices)
+            .into_iter()
+            .map(|device| device.name)
+            .collect();
+
+        assert_eq!(names, ["Beta", "Zulu", "Alpha offline"]);
     }
 
     #[test]
