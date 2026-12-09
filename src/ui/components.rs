@@ -213,9 +213,7 @@ pub(super) fn render_recent_transfers(
     }
 }
 
-pub(super) fn transfer_progress_summary(
-    transfer: &backend::TransferSnapshot,
-) -> Option<String> {
+pub(super) fn transfer_progress_summary(transfer: &backend::TransferSnapshot) -> Option<String> {
     let transferred = transfer.bytes_transferred;
     match transfer.total_bytes.filter(|total| *total > 0) {
         Some(total) => Some(format!(
@@ -986,7 +984,11 @@ pub(super) fn backend_capability_summary(snapshot: &backend::BackendSnapshot) ->
     .into_iter()
     .filter(|supported| *supported)
     .count();
-    let noun = if supported == 1 { "capability" } else { "capabilities" };
+    let noun = if supported == 1 {
+        "capability"
+    } else {
+        "capabilities"
+    };
     format!(
         "{} · {supported} {noun} reported",
         backend_availability_label(&snapshot.state)
@@ -1032,9 +1034,7 @@ pub(super) fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> 
     )
 }
 
-pub(super) fn backend_capabilities_row(
-    snapshot: &backend::BackendSnapshot,
-) -> adw::ExpanderRow {
+pub(super) fn backend_capabilities_row(snapshot: &backend::BackendSnapshot) -> adw::ExpanderRow {
     let capabilities = snapshot.capabilities;
     let row = adw::ExpanderRow::builder()
         .title(&snapshot.display_name)
@@ -1044,31 +1044,59 @@ pub(super) fn backend_capabilities_row(
     let details = [
         (
             "Discovery",
-            if capabilities.discovery { "Experimental" } else { "Unavailable" },
+            if capabilities.discovery {
+                "Experimental"
+            } else {
+                "Unavailable"
+            },
         ),
         (
             "Pairing",
-            if capabilities.pairing { "Available" } else { "Unavailable in Viloja" },
+            if capabilities.pairing {
+                "Available"
+            } else {
+                "Unavailable in Viloja"
+            },
         ),
         (
             "Send files",
-            if capabilities.send_files { "Available" } else { "Unavailable" },
+            if capabilities.send_files {
+                "Available"
+            } else {
+                "Unavailable"
+            },
         ),
         (
             "Receive files",
-            if capabilities.receive_files { "Available" } else { "Unavailable" },
+            if capabilities.receive_files {
+                "Available"
+            } else {
+                "Unavailable"
+            },
         ),
         (
             "Cancel outgoing transfers",
-            if capabilities.cancel_outgoing { "Available" } else { "Unavailable" },
+            if capabilities.cancel_outgoing {
+                "Available"
+            } else {
+                "Unavailable"
+            },
         ),
         (
             "Cancel incoming transfers",
-            if capabilities.cancel_incoming { "Available" } else { "Unavailable" },
+            if capabilities.cancel_incoming {
+                "Available"
+            } else {
+                "Unavailable"
+            },
         ),
         (
             "Router-free transfer",
-            if capabilities.router_free_transfer { "Available" } else { "Not reported by this backend" },
+            if capabilities.router_free_transfer {
+                "Available"
+            } else {
+                "Not reported by this backend"
+            },
         ),
     ];
 
@@ -1099,4 +1127,3 @@ pub(super) fn render_backend_capabilities(
         add_row(container, rows, &backend_capabilities_row(&snapshot));
     }
 }
-

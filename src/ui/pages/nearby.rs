@@ -1,6 +1,6 @@
-use adw::prelude::*;
-use crate::backend;
 use super::super::components::{page_heading, render_nearby_devices, DeviceSelection, FlowRows};
+use crate::backend;
+use adw::prelude::*;
 
 /// Widgets whose state is updated by discovery events in the application layer.
 pub(in crate::ui) struct NearbyPage {
@@ -21,7 +21,9 @@ pub(in crate::ui) fn build(
     discovery_active: bool,
     device_flow: &gtk::ListBox,
     device_rows: &FlowRows,
-    known_devices: &std::rc::Rc<std::cell::RefCell<std::collections::HashMap<backend::DeviceId, backend::Device>>>,
+    known_devices: &std::rc::Rc<
+        std::cell::RefCell<std::collections::HashMap<backend::DeviceId, backend::Device>>,
+    >,
     backend_registry: &std::rc::Rc<std::cell::RefCell<backend::BackendRegistry>>,
     nearby_click: &std::rc::Rc<std::cell::RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) -> NearbyPage {

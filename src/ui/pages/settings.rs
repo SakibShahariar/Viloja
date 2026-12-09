@@ -1,6 +1,6 @@
-use adw::prelude::*;
-use crate::{backends, diagnostics};
 use super::super::components::*;
+use crate::{backends, diagnostics};
+use adw::prelude::*;
 use std::sync::mpsc::Sender;
 
 /// Build the Settings destination and connect its local preference controls.

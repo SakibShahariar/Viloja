@@ -1,5 +1,5 @@
-use adw::prelude::*;
 use super::super::components::{make_card, make_content_page};
+use adw::prelude::*;
 
 /// Compose the Transfers destination from the live request and activity groups.
 pub(in crate::ui) fn build(

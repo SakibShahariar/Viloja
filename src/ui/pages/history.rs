@@ -12,7 +12,7 @@ pub(in crate::ui) fn build(stack: &adw::ViewStack) -> gtk::Box {
         .vexpand(true)
         .build();
     let history_status = adw::StatusPage::builder()
-        .icon_name("folder-open-symbolic")
+        .icon_name("document-open-recent-symbolic")
         .title("History isn't saved yet")
         .description(
             "Current transfer activity is available in Transfers. Viloja does not save a searchable history across restarts yet.",

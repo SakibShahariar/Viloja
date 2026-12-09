@@ -1,9 +1,9 @@
 mod components;
 mod pages;
 
+use self::components::*;
 use crate::{backend, backends, diagnostics};
 use adw::prelude::*;
-use self::components::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -618,7 +618,7 @@ fn build_ui(app: &adw::Application) {
         &history,
         Some("history"),
         "History",
-        "view-history-symbolic",
+        "document-open-recent-symbolic",
     );
 
     // Settings page construction and its local controls live in their own module.
@@ -676,16 +676,8 @@ fn build_ui(app: &adw::Application) {
         "orientation",
         Some(&gtk::Orientation::Vertical.to_value()),
     );
-    compact_content.add_setter(
-        &discovery_header_spacer,
-        "visible",
-        Some(&false.to_value()),
-    );
-    compact_content.add_setter(
-        &refresh_button,
-        "halign",
-        Some(&gtk::Align::End.to_value()),
-    );
+    compact_content.add_setter(&discovery_header_spacer, "visible", Some(&false.to_value()));
+    compact_content.add_setter(&refresh_button, "halign", Some(&gtk::Align::End.to_value()));
     compact_content.add_setter(&nearby_clamp, "margin-start", Some(&16i32.to_value()));
     compact_content.add_setter(&nearby_clamp, "margin-end", Some(&16i32.to_value()));
     compact_content.add_setter(&clamp, "margin-start", Some(&16i32.to_value()));
@@ -1298,10 +1290,7 @@ mod tests {
             selected_files_summary(std::slice::from_ref(&path)),
             "1 file · 5 B"
         );
-        assert_eq!(
-            selected_files_summary(&[]),
-            "No files selected yet"
-        );
+        assert_eq!(selected_files_summary(&[]), "No files selected yet");
 
         std::fs::remove_file(path).expect("temporary fixture can be removed");
     }
