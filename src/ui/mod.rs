@@ -1377,6 +1377,30 @@ mod tests {
     }
 
     #[test]
+    fn selected_file_summary_reports_count_and_total_size() {
+        let path = std::env::temp_dir().join(format!(
+            "viloja-selected-file-summary-{}-{}.txt",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system time is after the Unix epoch")
+                .as_nanos()
+        ));
+        std::fs::write(&path, b"hello").expect("temporary fixture is writable");
+
+        assert_eq!(
+            selected_files_summary(std::slice::from_ref(&path)),
+            "1 file · 5 B"
+        );
+        assert_eq!(
+            selected_files_summary(&[]),
+            "No files selected yet"
+        );
+
+        std::fs::remove_file(path).expect("temporary fixture can be removed");
+    }
+
+    #[test]
     fn backend_limitations_do_not_overstate_unverified_features() {
         assert!(VALENT_LIMITATIONS.contains("not verified"));
         assert!(VALENT_LIMITATIONS.contains("not implemented"));
