@@ -960,15 +960,40 @@ pub(super) fn backend_limitations_details() -> adw::PreferencesGroup {
     group
 }
 
-pub(super) fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> String {
-    let availability = match &snapshot.state {
+pub(super) fn backend_availability_label(state: &backend::BackendState) -> &'static str {
+    match state {
         backend::BackendState::Unavailable { .. } => "unavailable",
         backend::BackendState::Stopped => "stopped",
         backend::BackendState::Starting => "starting",
         backend::BackendState::Running => "available",
         backend::BackendState::Stopping => "stopping",
         backend::BackendState::Failed { .. } => "failed",
-    };
+    }
+}
+
+pub(super) fn backend_capability_summary(snapshot: &backend::BackendSnapshot) -> String {
+    let capabilities = snapshot.capabilities;
+    let supported = [
+        capabilities.discovery,
+        capabilities.pairing,
+        capabilities.send_files,
+        capabilities.receive_files,
+        capabilities.cancel_outgoing,
+        capabilities.cancel_incoming,
+        capabilities.router_free_transfer,
+    ]
+    .into_iter()
+    .filter(|supported| *supported)
+    .count();
+    let noun = if supported == 1 { "capability" } else { "capabilities" };
+    format!(
+        "{} · {supported} {noun} reported",
+        backend_availability_label(&snapshot.state)
+    )
+}
+
+pub(super) fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> String {
+    let availability = backend_availability_label(&snapshot.state);
     let capabilities = snapshot.capabilities;
     let discovery = if capabilities.discovery {
         "experimental"
@@ -1006,12 +1031,61 @@ pub(super) fn backend_capabilities_text(snapshot: &backend::BackendSnapshot) -> 
     )
 }
 
-pub(super) fn backend_capabilities_row(snapshot: &backend::BackendSnapshot) -> adw::ActionRow {
-    adw::ActionRow::builder()
-        .title(format!("{} backend capabilities", snapshot.display_name))
-        .subtitle(backend_capabilities_text(snapshot))
-        .subtitle_lines(4)
-        .build()
+pub(super) fn backend_capabilities_row(
+    snapshot: &backend::BackendSnapshot,
+) -> adw::ExpanderRow {
+    let capabilities = snapshot.capabilities;
+    let row = adw::ExpanderRow::builder()
+        .title(&snapshot.display_name)
+        .subtitle(backend_capability_summary(snapshot))
+        .build();
+
+    let details = [
+        (
+            "Discovery",
+            if capabilities.discovery { "Experimental" } else { "Unavailable" },
+        ),
+        (
+            "Pairing",
+            if capabilities.pairing { "Available" } else { "Unavailable in Viloja" },
+        ),
+        (
+            "Send files",
+            if capabilities.send_files { "Available" } else { "Unavailable" },
+        ),
+        (
+            "Receive files",
+            if capabilities.receive_files { "Available" } else { "Unavailable" },
+        ),
+        (
+            "Cancel outgoing transfers",
+            if capabilities.cancel_outgoing { "Available" } else { "Unavailable" },
+        ),
+        (
+            "Cancel incoming transfers",
+            if capabilities.cancel_incoming { "Available" } else { "Unavailable" },
+        ),
+        (
+            "Router-free transfer",
+            if capabilities.router_free_transfer { "Available" } else { "Not reported by this backend" },
+        ),
+    ];
+
+    row.add_row(
+        &adw::ActionRow::builder()
+            .title("Service status")
+            .subtitle(backend_availability_label(&snapshot.state))
+            .build(),
+    );
+    for (title, value) in details {
+        row.add_row(
+            &adw::ActionRow::builder()
+                .title(title)
+                .subtitle(value)
+                .build(),
+        );
+    }
+    row
 }
 
 pub(super) fn render_backend_capabilities(

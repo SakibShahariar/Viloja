@@ -706,19 +706,22 @@ fn build_ui(app: &adw::Application) {
     // collapsed until the user explicitly opens troubleshooting.
     let settings = make_page(
         "Settings",
-        "Choose where received files are saved and manage Viloja's sharing services.",
+        "Manage received files, inspect sharing service support, and troubleshoot issues.",
     );
 
     let receiving_group = adw::PreferencesGroup::builder()
         .title("Receiving")
-        .description("Incoming files always require your approval.")
+        .description("Incoming transfers always require approval. Received files are saved here.")
         .build();
     let folder_row = adw::ActionRow::builder()
-        .title("Download folder")
+        .title("Save location")
         .subtitle(backends::download_directory().to_string_lossy().as_ref())
         .build();
+    folder_row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
     let choose_folder = make_action_row("Change folder…");
-    let open_folder = make_action_row("Open folder");
+    choose_folder.add_prefix(&gtk::Image::from_icon_name("folder-open-symbolic"));
+    let open_folder = make_action_row("Open download folder");
+    open_folder.add_prefix(&gtk::Image::from_icon_name("folder-open-symbolic"));
     receiving_group.add(&folder_row);
     receiving_group.add(&choose_folder);
     receiving_group.add(&open_folder);
@@ -1533,6 +1536,25 @@ mod tests {
         assert!(report.contains("Receive files: unavailable"));
         assert!(report.contains("Transfer cancellation: unavailable"));
         assert!(report.contains("Router-free transfer: unknown"));
+    }
+
+    #[test]
+    fn backend_capability_summary_is_compact_and_uses_reported_values() {
+        let snapshot = backend::BackendSnapshot {
+            id: backend::BackendId("experimental-backend".into()),
+            display_name: "Experimental backend".into(),
+            state: backend::BackendState::Running,
+            capabilities: backend::BackendCapabilities {
+                discovery: true,
+                send_files: true,
+                ..Default::default()
+            },
+        };
+
+        assert_eq!(
+            backend_capability_summary(&snapshot),
+            "available · 2 capabilities reported"
+        );
     }
 
     #[test]

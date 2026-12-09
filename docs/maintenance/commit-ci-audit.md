@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `128c62c5878ddd3955717f24ef4f60efe367fe15`
+- Checkpoint SHA: `c81d08252c592afa1483c0beb53396bd63648592`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `128c62c5878ddd3955717f24ef4f60efe367fe15`, including the Transfers activity redesign commit. Nearby ordering and discovery improvements through this checkpoint have completed green CI.
+- Next session: review commits after `c81d08252c592afa1483c0beb53396bd63648592`, including the Settings capability-summary redesign commit. Nearby and Transfers improvements through this checkpoint have completed green CI.
 
 ## Initial baseline
 
@@ -61,6 +61,7 @@ Initial setup had no confirmed red result. The incremental review below records 
 | 2026-12-09 | Incremental review through `6cb6e9b4cdd9ea53caf32adb698f8f8338251801` | Reviewed all 17 commits after the prior checkpoint. Two compile regressions and a yanked serde lockfile failure were investigated and corrected; final descendant CI passed all checks and 62 tests. |
 | 2026-12-09 | UI redesign foundation and interaction pass through `406ada0c5245a85c95faf95961d7a01548c2a8ea` | Reviewed all commits after the `56ef661` checkpoint. Two sequential-edit compile failures were diagnosed and fixed by the following commits; all final descendants passed cargo check, metadata validation, cargo-deny, and 63/63 tests. |
 | 2026-12-09 | Nearby discovery refinement through `128c62c5878ddd3955717f24ef4f60efe367fe15` | Reachable-first ordering, live discovery feedback, and updated empty-state guidance passed cargo check, metadata validation, cargo-deny, and all 64 Rust tests. |
+| 2026-12-09 | Transfers activity refinement through `c81d08252c592afa1483c0beb53396bd63648592` | Animated activity state, byte-aware progress summaries, and incoming action hierarchy passed cargo check, metadata validation, cargo-deny, and all 65 Rust tests. |
 
 
 ## Incremental audit: 2026-11-04
@@ -449,3 +450,12 @@ No red or pending run remains unresolved in this reviewed range.
 | `128c62c5878ddd3955717f24ef4f60efe367fe15` | feat(ui): refine nearby device discovery experience | green | [48218420387](https://github.com/SakibShahariar/Viloja/actions/runs/48218420387) | Added a live discovery indicator and no-device guidance; all 64 Rust tests passed, including `nearby_sort_places_reachable_devices_before_offline_devices`. |
 
 No unresolved red or pending runs remain through `128c62c5878ddd3955717f24ef4f60efe367fe15`.
+
+
+### Transfers activity refinement: 2026-12-09
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `c81d08252c592afa1483c0beb53396bd63648592` | feat(ui): improve transfer activity and approval feedback | green | [48219003124](https://github.com/SakibShahariar/Viloja/actions/runs/48219003124) | Added active-transfer spinners, progress bars for known totals, byte summaries for unknown totals, and clearer incoming-request actions. All 65 Rust tests passed, including `transfer_progress_summary_uses_known_totals_and_handles_unknown_totals`. |
+
+No unresolved red or pending runs remain through `c81d08252c592afa1483c0beb53396bd63648592`.
