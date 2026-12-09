@@ -76,7 +76,7 @@ fn install_transfer_styles(window: &adw::ApplicationWindow) {
     provider.load_from_data(
         ".transfer-drop { min-height: 176px; border-radius: 18px; border: 1px dashed alpha(currentColor, 0.30); background-color: alpha(@accent_bg_color, 0.12); } \
          .transfer-drop:hover { background-color: alpha(@accent_bg_color, 0.22); border-color: @accent_color; } \
-         .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); } \
+         .transfer-card { border-radius: 14px; padding: 16px; background-color: alpha(currentColor, 0.055); }",
     );
     gtk::style_context_add_provider_for_display(
         &gtk::prelude::WidgetExt::display(window),
