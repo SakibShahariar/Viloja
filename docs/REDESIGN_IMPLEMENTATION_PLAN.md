@@ -126,8 +126,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [x] **Phase 0 — Record decisions:** update UI_UX_REDESIGN.md, this plan, and README navigation summary; mark old four-destination decision superseded.
 - [x] **Phase 1 — Shell and Home structure:** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving the existing send path.
 - [~] **Phase 2 — Home state/composer (in progress):** file-first/device-first flows, persistent recipient selection, reachable-device gating, file removal, and responsive Send summary. Empty-state drop target and native drag/drop remain unimplemented; do not advertise drag/drop yet.
-- [ ] **Phase 3 — Activity consolidation:** merge approvals, active work, session outcomes with truthful labels.
-- [~] **Phase 4 — Incoming attention (partial):** global in-app banner and GNOME notification announce requests; Activity contains explicit Accept/Reject controls. Pending requests cannot be dismissed from the UI. Safe multi-request queueing, notification re-entry to a specific request, and a dedicated approval dialog remain to be implemented and tested.
+- [x] **Phase 3 — Activity consolidation:** one Activity destination now contains incoming approvals and session transfer activity; History was removed because durable persistence is not implemented. Continue visual cleanup in Phase 6.
+- [~] **Phase 4 — Incoming attention (partial):** global in-app banner and GNOME notification announce requests; Activity contains explicit Accept/Reject controls; request rows show backend, sender, file count/names, and total size when available. Pending requests cannot be dismissed from the UI. Safe multi-request queueing, notification re-entry to a specific request, and a dedicated approval dialog remain to be implemented and tested.
 - [ ] **Phase 5 — Settings dialog:** compact task-oriented layout; only wired settings/capability claims.
 - [ ] **Phase 6 — Visual/adaptive polish:** mockup hierarchy, tonal surfaces, compact layout, keyboard/focus, text scaling, light/dark, short-height behavior.
 - [ ] **Phase 7 — Verification:** formatting, locked check/tests and CI; manual Fedora/GNOME and real Android Quick Share send/receive.
@@ -138,7 +138,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [ ] Add files before selecting a device.
 - [ ] Add files while scanning and with zero discovered devices.
 - [ ] Select device before/after files.
-- [ ] Selected recipient remains visible and survives harmless refresh/navigation.
+- [x] Selected recipient remains in application state during discovery refresh; Send is disabled until reachability is confirmed again.
+- [ ] Selected-row styling is restored after a discovery redraw.
 - [ ] Offline/disappeared recipient disables Send without discarding files.
 - [ ] File removal, duplicates, large files, inaccessible/vanished files handled.
 - [ ] Send requires explicit action and valid recipient/files.
@@ -146,7 +147,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 
 ### Incoming
 - [ ] Request visible while on Home and Activity.
-- [ ] Multiple requests queued safely.
+- [ ] Multiple requests queued safely and presented in arrival order.
+- [x] New incoming requests reveal a global in-app banner and send a GNOME notification.
 - [ ] Accept/Reject operate on the correct request.
 - [ ] Dismiss/re-entry semantics clear.
 - [ ] Notification opens the correct pending request.
