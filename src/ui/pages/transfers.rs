@@ -1,14 +1,14 @@
 use super::super::components::{make_card, make_content_page};
 use adw::prelude::*;
 
-/// Compose the Transfers destination from the live request and activity groups.
+/// Compose the Activity destination from incoming requests and session activity.
 pub(in crate::ui) fn build(
     incoming_group: &adw::PreferencesGroup,
     transfer_activity_group: &adw::PreferencesGroup,
 ) -> gtk::ScrolledWindow {
     let (page, content) = make_content_page(
-        "Transfers",
-        "Review incoming requests and follow the progress each backend can report.",
+        "Activity",
+        "Incoming requests and transfers from this session.",
     );
     content.append(incoming_group);
     content.append(transfer_activity_group);
