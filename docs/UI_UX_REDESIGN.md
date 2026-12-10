@@ -205,28 +205,27 @@ Use AdwBreakpoint and adaptive libadwaita widgets where appropriate, but validat
 
 ## Architecture and implementation boundaries
 
-The current UI is concentrated in `src/main.rs`; backend contracts and adapters live separately. The redesign should reduce UI coupling rather than deepen the monolith.
+The current UI orchestration is concentrated in src/ui/mod.rs. The redesign should reduce coupling incrementally rather than deepen the monolith.
 
-Target organization (introduce incrementally, without a risky rewrite):
-- `src/ui/mod.rs`: application shell, navigation, shared UI state.
-- `src/ui/pages/nearby.rs`: discovery and device selection.
-- `src/ui/pages/share.rs`: composer and file selection.
-- `src/ui/pages/transfers.rs`: approvals and transfer activity.
-- `src/ui/pages/history.rs`: persistent history presentation.
-- `src/ui/pages/settings.rs`: preferences and backend information.
-- `src/ui/components/`: reusable device row, file row, transfer row, empty/error state, and status indicator.
+Target organization:
+- src/ui/mod.rs: application shell, navigation, lifecycle, coordination.
+- src/ui/state.rs (or equivalent): explicit UI state and update/event ownership, introduced incrementally.
+- src/ui/pages/home.rs: discovery and file composer presentation.
+- src/ui/pages/activity.rs: incoming approvals and session activity.
+- src/ui/pages/settings.rs: Settings content/dialog.
+- src/ui/components/: reusable device row, file row, transfer row, empty/error state, and status indicator.
 
-Keep GTK presentation out of backend adapters. Keep protocol-specific trust, progress, cancellation, and capability semantics out of generic visual components. Introduce shared view models only when they preserve source evidence and backend identity.
+Keep GTK presentation out of backend adapters. Keep protocol-specific trust, progress, cancellation, and capability semantics out of generic visual components. Shared view models must preserve backend identity and evidence. Do not attempt a risky all-at-once rewrite.
 
 ## Delivery sequence
 
-1. **Foundation and visual system:** document tokens, components, navigation, and responsive rules. Identify the existing state/signal ownership before moving widgets.
-2. **Shell and Nearby:** establish the new four-destination shell and the device discovery/selection experience.
-3. **Share composer:** turn Send files into a contextual in-window flow without losing selected recipient or files.
-4. **Transfers:** consolidate incoming approval, active progress, and recent session activity into a truthful, actionable view.
-5. **History:** implement durable storage before presenting a real history list.
-6. **Settings:** simplify into task-oriented groups and expose only wired preferences.
-7. **Polish:** keyboard/focus, accessibility, text scaling, light/dark appearance, motion, and packaging.
+1. **Decision and design record:** preserve the approved mockups, flows, constraints, and acceptance checklist in [REDESIGN_IMPLEMENTATION_PLAN.md](REDESIGN_IMPLEMENTATION_PLAN.md).
+2. **Home and shell:** combine discovery and file composition; allow file-first/device-first workflows; introduce Home/Activity navigation and header-menu Settings.
+3. **Activity:** consolidate incoming approvals, active progress, and recent session outcomes with truthful backend-specific labels.
+4. **Incoming attention:** safely queue requests, present approvals without focus theft, and add GNOME notifications with re-entry behavior.
+5. **Settings and architecture:** simplify Settings and decompose UI state/page responsibilities.
+6. **Visual/adaptive polish:** align hierarchy, tonal surfaces, compact layout, keyboard/focus, text scaling, light/dark appearance, and short-height behavior.
+7. **Verification:** automated checks plus manual Fedora/GNOME and real Android Quick Share send/receive validation.
 
 Each phase must remain buildable and keep existing backend behavior intact. Do not combine a UI redesign with speculative protocol changes.
 
