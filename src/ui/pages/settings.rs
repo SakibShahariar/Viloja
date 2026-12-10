@@ -204,7 +204,10 @@ pub(in crate::ui) fn build(
     );
     settings.add(&about_group);
 
-    set_help_text_visible(window, show_help);
+    let preferences_for_map = preferences.clone();
+    window.connect_map(move |window| {
+        set_help_text_visible(window, preferences_for_map.boolean("show-help-text"));
+    });
     set_help_text_visible(&settings, show_help);
     settings
 }
