@@ -37,16 +37,18 @@ mod tests {
             let contract: &dyn SharingBackend = adapter.as_ref();
             let snapshot = contract.snapshot();
             assert!(!snapshot.display_name.is_empty());
-            // Quick Share exposes an explicit-approval receive path; Valent does not.
-            // Pairing, cancellation, and router-free transfer remain absent.
+            // Quick Share exposes receive + cancellation; Valent does not.
+            // Pairing and router-free transfer remain absent.
             let capabilities: BackendCapabilities = snapshot.capabilities;
             if snapshot.display_name == "Quick Share" {
                 assert!(capabilities.receive_files);
+                assert!(capabilities.cancel_outgoing);
+                assert!(capabilities.cancel_incoming);
             } else {
                 assert!(!capabilities.receive_files);
+                assert!(!capabilities.cancel_outgoing);
+                assert!(!capabilities.cancel_incoming);
             }
-            assert!(!capabilities.cancel_outgoing);
-            assert!(!capabilities.cancel_incoming);
             assert!(!capabilities.pairing);
             assert!(!capabilities.router_free_transfer);
         }

@@ -1393,8 +1393,8 @@ mod tests {
         assert!(snapshot.capabilities.send_files);
         assert!(snapshot.capabilities.receive_files);
         assert!(!snapshot.capabilities.pairing);
-        assert!(!snapshot.capabilities.cancel_outgoing);
-        assert!(!snapshot.capabilities.cancel_incoming);
+        assert!(snapshot.capabilities.cancel_outgoing);
+        assert!(snapshot.capabilities.cancel_incoming);
         assert!(!snapshot.capabilities.router_free_transfer);
     }
 }
