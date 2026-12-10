@@ -395,7 +395,9 @@ pub(super) fn render_incoming_requests(
         };
         let row = adw::ActionRow::builder()
             .title(&request.device.name)
-            .subtitle(&format!("{backend_name} · {file_count} {file_noun} · {size}\n{files}"))
+            .subtitle(&format!(
+                "{backend_name} · {file_count} {file_noun} · {size}\n{files}"
+            ))
             .subtitle_lines(3)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("mail-inbox-symbolic"));
@@ -557,6 +559,7 @@ pub(super) fn redraw_device_views(
     nearby_flow: &gtk::ListBox,
     nearby_rows: &FlowRows,
     nearby_empty_state: &adw::StatusPage,
+    selected: &SelectedDevice,
     nearby_callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
     send_flow: &gtk::ListBox,
     send_rows: &FlowRows,
@@ -570,6 +573,7 @@ pub(super) fn redraw_device_views(
         nearby_empty_state,
         devices,
         registry,
+        selected,
         nearby_callback,
     );
     render_send_devices(
