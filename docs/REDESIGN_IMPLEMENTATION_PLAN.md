@@ -164,7 +164,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 
 ### Settings and shell
 - [ ] Home/Activity only persistent destinations.
-- [ ] Settings reachable from header menu.
+- [x] Settings reachable from header menu.
+- [x] Settings includes a persistent Show help text preference; disabling it hides page-level explanatory descriptions.
 - [ ] No duplicate navigation.
 - [ ] No horizontal overflow at compact widths.
 - [ ] Send reachable at short heights.
