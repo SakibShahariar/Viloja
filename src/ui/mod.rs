@@ -40,8 +40,27 @@ fn build_ui(app: &adw::Application) {
 
     let header = adw::HeaderBar::new();
     let share_action = gtk::Button::from_icon_name("document-send-symbolic");
-    share_action.set_tooltip_text(Some("Share files"));
+    share_action.set_tooltip_text(Some("Add files"));
     header.pack_start(&share_action);
+    let menu_button = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .tooltip_text("Main menu")
+        .build();
+    let menu_popover = gtk::Popover::new();
+    let menu_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .margin_top(6)
+        .margin_bottom(6)
+        .margin_start(6)
+        .margin_end(6)
+        .build();
+    let settings_menu_item = gtk::Button::with_label("Settings");
+    settings_menu_item.set_halign(gtk::Align::Fill);
+    menu_content.append(&settings_menu_item);
+    menu_popover.set_child(Some(&menu_content));
+    menu_button.set_popover(Some(&menu_popover));
+    header.pack_end(&menu_button);
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
     stack.set_hexpand(true);
@@ -627,12 +646,13 @@ fn build_ui(app: &adw::Application) {
         &refresh_button,
         &settings_backend_cards,
     );
-    stack.add_titled_with_icon(
-        &settings,
-        Some("settings"),
-        "Settings",
-        "emblem-system-symbolic",
-    );
+    let settings_window = adw::PreferencesWindow::new();
+    settings_window.set_title(Some("Settings"));
+    settings_window.set_transient_for(Some(&window));
+    settings_window.set_default_size(760, 700);
+    settings_window.add(&settings);
+    let settings_window_for_menu = settings_window.clone();
+    settings_menu_item.connect_clicked(move |_| settings_window_for_menu.present());
     stack.set_visible_child_name("home");
 
     let switcher = adw::ViewSwitcher::new();
