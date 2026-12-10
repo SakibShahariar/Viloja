@@ -24,10 +24,10 @@ Persistent repository-specific record of commit-level CI checks and red-cross in
 
 - Repository: `SakibShahariar/Viloja`
 - Default branch: `main`
-- Checkpoint SHA: `abe5398c519becb3b358552a61daf61f661ead5d`
+- Checkpoint SHA: `7dede1e8f1f3f29c44ddd0c87ad4a604aea22817`
 - Initialized: 2026-11-02
 - Baseline: latest branch tip queried through combined commit-status endpoint; empty status list recorded as **unavailable**, not green/red. Older history was not retroactively audited during setup.
-- Next session: review commits after `abe5398c519becb3b358552a61daf61f661ead5d`, including the compact-window layout refinement. Nearby, Transfers, Settings, and History improvements through this checkpoint have completed green CI.
+- Next session: review commits after `7dede1e8f1f3f29c44ddd0c87ad4a604aea22817`. Home/Activity redesign, settings persistence, and cancellation wiring through this checkpoint have completed green CI.
 
 ## Initial baseline
 
@@ -523,3 +523,40 @@ The Transfers page builder borrow fix exposed one final GTK ownership detail: th
 | `a907778c6e631c8120abdf451cea5237cd3da6e4` | fix(ui): pass borrowed transfer groups to GTK container | green | [48223671191](https://github.com/SakibShahariar/Viloja/actions/runs/48223671191) | Transfers page extraction and ownership correction passed cargo check, metadata validation, cargo-deny, and all Rust tests. |
 
 The checkpoint is now `a907778c6e631c8120abdf451cea5237cd3da6e4`. Nearby composition is being extracted separately from discovery state and backend event handling; runtime visual validation is still outstanding.
+
+### Incremental audit: 2026-12-10 (Home/Activity redesign and receiving settings)
+
+| Commit SHA | Subject | CI result | Workflow run | Notes |
+|---|---|---|---|---|
+| `0d66534c71b1a22ca3bede61e8cb4bc2b6266be0` | refactor(ui): extract Nearby page composition | red | [48225362125](https://github.com/SakibShahariar/Viloja/actions/runs/48225362125) | Incorrect sibling-module import; corrected in `88fffc9`. |
+| `88fffc98f7957f3b2384d952e3bfc247ea9442e3` | fix(ui): import Nearby page heading helper | red | [48225403028](https://github.com/SakibShahariar/Viloja/actions/runs/48225403028) | Redundant import retained a compile error internally; corrected in `d7b7f6b`. |
+| `d7b7f6b2117663ccb77f2cacda293d3fb14a7f96` | style(ui): remove unused Nearby page import | red | [48225418257](https://github.com/SakibShahariar/Viloja/actions/runs/48225418257) | Corrected imports, but the extracted builder was not yet exposed to the application module; fixed in `99cb391`. |
+| `99cb391f4177ac1fa9683dd4656590ffe1d0c32d` | fix(ui): expose Nearby page to application module | green | [48225575539](https://github.com/SakibShahariar/Viloja/actions/runs/48225575539) | Passed cargo check, metadata validation, cargo-deny, and Rust tests. |
+| `42458a8808343e1bfce63869f9fa5f82bd1b1661` | fix(ui): expose shared builders to Nearby page | green | [48225586376](https://github.com/SakibShahariar/Viloja/actions/runs/48225586376) | Completed the Nearby extraction. |
+| `5f676bb6af64578973264fc6c9d8216841b68003` | docs: record approved Viloja redesign implementation plan | green | [48499650968](https://github.com/SakibShahariar/Viloja/actions/runs/48499650968) | Approved redesign plan recorded. |
+| `e81ae47733bfc7e5867cd237d756a161ddc30d5e` | docs: align redesign brief with Home and Activity navigation | green | [48499707652](https://github.com/SakibShahariar/Viloja/actions/runs/48499707652) | Documentation alignment. |
+| `29a42d146807fd469a75bc24ff1621a70058742c` | docs: update Viloja overview for Home and Activity redesign | green | [48499723435](https://github.com/SakibShahariar/Viloja/actions/runs/48499723435) | Documentation alignment. |
+| `aa9f2329f484dba927d682fb838082411d87d81e` | feat(ui): combine device discovery and share composer on Home | green | [48499853169](https://github.com/SakibShahariar/Viloja/actions/runs/48499853169) | Combined discovery and composer into Home. |
+| `a9301e5300c0e082a4918a591098bb22c82d9984` | feat(ui): move Settings into the header menu | green | [48499884047](https://github.com/SakibShahariar/Viloja/actions/runs/48499884047) | Settings moved into the header menu. |
+| `be41d19500da52f2992dec110c866ad8c54107b0` | feat(ui): update Home discovery heading | green | [48499901131](https://github.com/SakibShahariar/Viloja/actions/runs/48499901131) | Heading update. |
+| `6ea860e5d51494a919bea29224d81eb13f1ec483` | feat(ui): rename Transfers page to Activity | green | [48499905177](https://github.com/SakibShahariar/Viloja/actions/runs/48499905177) | Destination renamed. |
+| `cc5ba400b50edb1c19a82f5c38e78547bc325b0f` | refactor(ui): remove obsolete History page module | green | [48499910819](https://github.com/SakibShahariar/Viloja/actions/runs/48499910819) | Removed obsolete module. |
+| `0f1c25bea31c91d8cb349de26a1682ca17363611` | docs: track Viloja redesign implementation progress | green | [48499969978](https://github.com/SakibShahariar/Viloja/actions/runs/48499969978) | Documentation only. |
+| `12a8a6272fc78d549fb2a477a15f823c73260e61` | docs: record initial Home and Activity shell implementation | green | [48499978762](https://github.com/SakibShahariar/Viloja/actions/runs/48499978762) | Documentation only. |
+| `5b95642aa3c398a1a5b0f2c83d87cb5144764c51` | refactor(ui): expose discovery content for combined Home layout | red | [48500026154](https://github.com/SakibShahariar/Viloja/actions/runs/48500026154) | Temporary compile/API mismatch; superseded by `58b9c50`. |
+| `58b9c50b73818efe4135dd03774760e7985ad53c` | refactor(ui): simplify combined Home scrolling and breakpoints | green | [48500034089](https://github.com/SakibShahariar/Viloja/actions/runs/48500034089) | Simplified scrolling/breakpoints. |
+| `d7ccc56e8626a989177cfbb13c4f5fab3765ed1c` | fix(ui): require a reachable destination before enabling Send | red | [48500141793](https://github.com/SakibShahariar/Viloja/actions/runs/48500141793) | Temporary borrow/compile regression; corrected in later commits. |
+| `67f972146ce8b416b08305bdb595ee2c9d149a1c` | fix(ui): preserve recipient selection during discovery refresh | red | [48500178130](https://github.com/SakibShahariar/Viloja/actions/runs/48500178130) | Selection-preservation change did not compile yet; corrected by the Activity shell consolidation below. |
+| `2a3dd562b6c8b3529190f9be9320bd6f11089894` | docs: align redesign architecture and delivery sequence | red | [48500270922](https://github.com/SakibShahariar/Viloja/actions/runs/48500270922) | Documentation commit inherited the preceding compile failure. |
+| `2f381a079af155ec2d5fe6d351fd3edc0f88c2e8` | fix(ui): keep selected-destination text alive for subtitle | green | [48501107241](https://github.com/SakibShahariar/Viloja/actions/runs/48501107241) | Bound formatted destination strings before conditional subtitle calls. |
+| `82cb831`–`4a6455c` | feat(ui): surface incoming requests across Home and Activity | green | [48501287332](https://github.com/SakibShahariar/Viloja/actions/runs/48501287332) | Incoming requests surfaced on Home and Activity. |
+| `b203529`–`a9ab6d8` | docs: describe/track Home and incoming-request flow | green | [48501346199](https://github.com/SakibShahariar/Viloja/actions/runs/48501346199) | Documentation only. |
+| `33cfe97`–`abe5398` | feat(ui): incoming detail, activity guidance, compact layouts | green | [48501425515](https://github.com/SakibShahariar/Viloja/actions/runs/48501425515) | Incoming file count/size and adaptive layouts. |
+| `375160e`–`41a4a6e` | feat(ui): recipient-labelled send action, selected-device state | green | [48501495973](https://github.com/SakibShahariar/Viloja/actions/runs/48501495973) | Append-selected-files flow and recipient-labelled action. |
+| `7ab9f02` | docs: record completed Activity consolidation and incoming alerts | green | [48501657760](https://github.com/SakibShahariar/Viloja/actions/runs/48501657760) | Documentation only. |
+| `645a7fa` | docs: align redesign status with current Home and Activity shell | red | [48502699980](https://github.com/SakibShahariar/Viloja/actions/runs/48502699980) | Inherited a temporary compile failure. |
+| `fc59b5e` | docs: mark selected device refresh styling complete | red | [48502682486](https://github.com/SakibShahariar/Viloja/actions/runs/48502682486) | Inherited the same compile failure. |
+| `2c77702` | feat(settings): persist download folder with GSettings | red | [48503534399](https://github.com/SakibShahariar/Viloja/actions/runs/48503534399) | Settings persistence exposed a redraw helper signature mismatch against the newer Nearby renderer. |
+| `7dede1e` | fix(ui): pass selected device into nearby redraw helper | green | [48503964562](https://github.com/SakibShahariar/Viloja/actions/runs/48503964562) | Passed selected device through all redraw call sites. Cargo check, metadata validation, cargo-deny, RPM parsing, and 66 Rust tests passed. |
+
+All red runs above were followed by a green descendant. The checkpoint is now `7dede1e8f1f3f29c44ddd0c87ad4a604aea22817`; no red or pending result remains unresolved.
