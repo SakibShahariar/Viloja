@@ -310,15 +310,17 @@ pub(crate) fn set_download_directory(path: PathBuf) -> Result<(), std::io::Error
         std::env::current_dir()?.join(path)
     };
     prepare_download_directory(&path)?;
+
+    // Persist before changing the live path. If GSettings rejects the value,
+    // keep the previous directory active and let the Settings UI report it.
+    persist_download_directory(&path)?;
+
     let slot = DOWNLOAD_DIR.get_or_init(|| {
         Mutex::new(download_directory_for_home(
             std::env::var_os("HOME").map(PathBuf::from),
         ))
     });
-    *slot.lock().expect("download directory lock poisoned") = path.clone();
-    // Persist best-effort here; the Settings caller surfaces persistence errors
-    // through its own explicit persist call before restarting backends.
-    let _ = persist_download_directory(&path);
+    *slot.lock().expect("download directory lock poisoned") = path;
     Ok(())
 }
 
