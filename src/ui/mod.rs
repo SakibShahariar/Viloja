@@ -943,7 +943,7 @@ fn build_ui(app: &adw::Application) {
         chooser.show();
     });
 
-    let do_send: Rc<dyn Fn(DeviceSelection)> = {
+    let do_send: Rc<dyn Fn(DeviceSelection, Option<backend::TransferId>)> = {
         let backends = backends.clone();
         let files = selected_files.clone();
         let button = send_button.clone();
@@ -965,7 +965,7 @@ fn build_ui(app: &adw::Application) {
         let selected_device_available = selected_device_available.clone();
         let known_devices = known_devices.clone();
         let cancel_callback = cancel_callback.clone();
-        Rc::new(move |selection: DeviceSelection| {
+        Rc::new(move |selection: DeviceSelection, retry_id: Option<backend::TransferId>| {
             let files_for_request = files.borrow().clone();
             let files_for_retry = files_for_request.clone();
             if files_for_request.is_empty() {
@@ -1020,6 +1020,11 @@ fn build_ui(app: &adw::Application) {
                     ));
                     return;
                 };
+                // Keep a retry entry until the adapter is actually available.
+                // A busy adapter must not consume the user's only retry action.
+                if let Some(retry_id) = retry_id.as_ref() {
+                    retry_requests.borrow_mut().remove(retry_id);
+                }
                 let selection_for_retry = selection.clone();
                 let files_for_retry = files_for_retry.clone();
                 let outcome = adapter
@@ -1160,7 +1165,7 @@ fn build_ui(app: &adw::Application) {
         let devices = known_devices.clone();
         let do_send = Rc::downgrade(&do_send);
         move |transfer_id| {
-            let request = requests.borrow_mut().remove(&transfer_id);
+            let request = requests.borrow().get(&transfer_id).cloned();
             let Some((selection, selected_paths)) = request else {
                 return;
             };
@@ -1184,7 +1189,7 @@ fn build_ui(app: &adw::Application) {
                 selection_status.set_subtitle("The previous destination is currently offline.");
             }
             if let Some(do_send) = do_send.upgrade() {
-                do_send(selection);
+                do_send(selection, Some(transfer_id));
             }
         }
     }));
@@ -1240,7 +1245,7 @@ fn build_ui(app: &adw::Application) {
         let Some(selection) = device_for_button.borrow().clone() else {
             return;
         };
-        do_send_for_button(selection);
+        do_send_for_button(selection, None);
     });
 
     *decision_callback.borrow_mut() = Some(Box::new({
