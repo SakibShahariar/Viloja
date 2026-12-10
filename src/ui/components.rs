@@ -598,9 +598,11 @@ pub(in crate::ui) fn render_nearby_devices(
     empty_state: &adw::StatusPage,
     devices: &HashMap<backend::DeviceId, backend::Device>,
     registry: &backend::BackendRegistry,
+    selected: &SelectedDevice,
     callback: &Rc<RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) {
     clear_list_box(list, rows);
+    let current_selection = selected.borrow().clone();
     let entries = sorted_nearby_devices(devices);
     empty_state.set_visible(entries.is_empty());
     list.set_visible(!entries.is_empty());
@@ -636,6 +638,11 @@ pub(in crate::ui) fn render_nearby_devices(
             backend: device.backend.clone(),
             device: device.id.clone(),
         };
+        if current_selection.as_ref().is_some_and(|current| {
+            current.device == selection.device && current.backend == selection.backend
+        }) {
+            row.add_css_class("viloja-device-row-selected");
+        }
         let callback = callback.clone();
         let list_for_selection = list.clone();
         let row_for_selection = row.clone();
