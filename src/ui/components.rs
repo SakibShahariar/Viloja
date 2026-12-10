@@ -326,14 +326,27 @@ pub(super) fn render_incoming_requests(
     }
     for request in items {
         let files = if request.file_names.is_empty() {
-            "unnamed files".to_string()
+            "File names unavailable".to_string()
         } else {
             request.file_names.join(", ")
         };
+        let file_count = request.file_names.len();
+        let file_noun = if file_count == 1 { "file" } else { "files" };
+        let size = request
+            .total_bytes
+            .map(format_size)
+            .unwrap_or_else(|| "size unavailable".to_string());
+        let backend_name = if request.device.backend.0 == "quickshare" {
+            "Quick Share"
+        } else if request.device.backend.0 == "valent" {
+            "Valent"
+        } else {
+            request.device.backend.0.as_str()
+        };
         let row = adw::ActionRow::builder()
             .title(&request.device.name)
-            .subtitle(&format!("Wants to send: {files}"))
-            .subtitle_lines(2)
+            .subtitle(&format!("{backend_name} · {file_count} {file_noun} · {size}\n{files}"))
+            .subtitle_lines(3)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("mail-inbox-symbolic"));
         let backend_id = request.device.backend.clone();
