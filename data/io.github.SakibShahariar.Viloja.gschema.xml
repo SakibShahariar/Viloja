@@ -6,5 +6,10 @@
       <summary>Folder for received files</summary>
       <description>Empty means the default Downloads/Viloja folder. Changing this restarts sharing backends.</description>
     </key>
+    <key name="show-help-text" type="b">
+      <default>true</default>
+      <summary>Show explanatory help text</summary>
+      <description>Whether explanatory descriptions are shown throughout Viloja.</description>
+    </key>
   </schema>
 </schemalist>
