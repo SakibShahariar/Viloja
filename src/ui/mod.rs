@@ -65,6 +65,34 @@ fn build_ui(app: &adw::Application) {
     stack.set_vexpand(true);
     stack.set_hexpand(true);
 
+    // Incoming requests are global attention items. Keep the banner visible on
+    // either destination without opening a dialog or stealing focus.
+    let incoming_banner_label = gtk::Label::builder()
+        .label("Incoming file requests need your attention.")
+        .xalign(0.0)
+        .hexpand(true)
+        .wrap(true)
+        .build();
+    let review_incoming_button = gtk::Button::with_label("Review");
+    review_incoming_button.add_css_class("suggested-action");
+    let incoming_banner_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(12)
+        .margin_top(10)
+        .margin_bottom(10)
+        .margin_start(14)
+        .margin_end(14)
+        .build();
+    incoming_banner_content.append(&gtk::Image::from_icon_name("mail-unread-symbolic"));
+    incoming_banner_content.append(&incoming_banner_label);
+    incoming_banner_content.append(&review_incoming_button);
+    let incoming_banner = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .reveal_child(false)
+        .child(&incoming_banner_content)
+        .build();
+    incoming_banner.add_css_class("card");
+
     // Libadwaita owns page selection and adapts the switcher to the available
     // width. The bottom switcher is revealed on narrow windows by a breakpoint.
 
@@ -264,6 +292,9 @@ fn build_ui(app: &adw::Application) {
     let incoming_rows_for_events = incoming_rows.clone();
     let incoming_for_events = incoming_requests.clone();
     let decision_for_events = decision_callback.clone();
+    let incoming_banner_for_events = incoming_banner.clone();
+    let incoming_banner_label_for_events = incoming_banner_label.clone();
+    let app_for_events = app.clone();
     let send_devices_for_events = send_device_group.clone();
     let send_rows_for_events = send_device_rows.clone();
     let files_for_events = selected_files.clone();
@@ -445,8 +476,29 @@ fn build_ui(app: &adw::Application) {
                 }
                 backend::BackendEvent::IncomingTransfer(request) => {
                     let mut requests = incoming_for_events.borrow_mut();
+                    let is_new = !requests.iter().any(|existing| existing.id == request.id);
                     requests.retain(|existing| existing.id != request.id);
-                    requests.push(request);
+                    requests.push(request.clone());
+                    let count = requests.len();
+                    let file_count = request.file_names.len();
+                    incoming_banner_label_for_events.set_label(&format!(
+                        "{count} incoming request{} waiting for your approval.",
+                        if count == 1 { "" } else { "s" }
+                    ));
+                    incoming_banner_for_events.set_reveal_child(true);
+                    if is_new {
+                        let notification = gio::Notification::new("Incoming file request");
+                        notification.set_body(Some(&format!(
+                            "{} wants to send {} file{}.",
+                            request.device.name,
+                            file_count,
+                            if file_count == 1 { "" } else { "s" }
+                        )));
+                        app_for_events.send_notification(
+                            Some(&format!("incoming-{}", request.id.0)),
+                            &notification,
+                        );
+                    }
                     render_incoming_requests(
                         &incoming_group_for_events,
                         &incoming_rows_for_events,
@@ -485,6 +537,12 @@ fn build_ui(app: &adw::Application) {
                     if terminal && snapshot.direction == backend::TransferDirection::Incoming {
                         let mut requests = incoming_for_events.borrow_mut();
                         requests.retain(|request| request.id != snapshot.id);
+                        let pending = incoming_for_events.borrow().len();
+                        incoming_banner_label_for_events.set_label(&format!(
+                            "{pending} incoming request{} waiting for your approval.",
+                            if pending == 1 { "" } else { "s" }
+                        ));
+                        incoming_banner_for_events.set_reveal_child(pending > 0);
                         render_incoming_requests(
                             &incoming_group_for_events,
                             &incoming_rows_for_events,
@@ -691,9 +749,22 @@ fn build_ui(app: &adw::Application) {
     let switcher_bar = adw::ViewSwitcherBar::new();
     switcher_bar.set_stack(Some(&stack));
 
+    let main_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    main_content.append(&incoming_banner);
+    main_content.append(&stack);
+
+    let stack_for_incoming = stack.clone();
+    let window_for_incoming = window.clone();
+    review_incoming_button.connect_clicked(move |_| {
+        stack_for_incoming.set_visible_child_name("activity");
+        window_for_incoming.present();
+    });
+
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
+    toolbar.set_content(Some(&main_content));
     toolbar.add_bottom_bar(&switcher_bar);
     window.set_content(Some(&toolbar));
 
