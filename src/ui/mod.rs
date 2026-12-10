@@ -5,7 +5,7 @@ use self::components::*;
 use crate::{backend, backends, diagnostics};
 use adw::prelude::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -70,6 +70,7 @@ fn build_ui(app: &adw::Application) {
 
     // Shared selection and transfer state
     let selected_device: SelectedDevice = Rc::new(RefCell::new(None));
+    let selected_device_available = Rc::new(Cell::new(false));
     let selected_files: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let recent_transfers: Rc<RefCell<Vec<backend::TransferSnapshot>>> =
         Rc::new(RefCell::new(Vec::new()));
@@ -142,9 +143,14 @@ fn build_ui(app: &adw::Application) {
     send_button.set_sensitive(false);
     let send_state_device = selected_device.clone();
     let send_state_files = selected_files.clone();
+    let send_state_available = selected_device_available.clone();
     let send_state_button = send_button.clone();
     selection_status.connect_subtitle_notify(move |_| {
-        send_state_button.set_sensitive(send_is_ready(&send_state_device, &send_state_files));
+        send_state_button.set_sensitive(send_is_ready(
+            &send_state_device,
+            &send_state_files,
+            send_state_available.get(),
+        ));
     });
     let send_result_status = adw::ActionRow::builder()
         .title("Last request")
@@ -176,12 +182,18 @@ fn build_ui(app: &adw::Application) {
     let discovery_header_spacer = nearby_page.header_spacer.clone();
 
     let selected_for_nearby = selected_device.clone();
+    let selected_available_for_nearby = selected_device_available.clone();
     let status_for_nearby = selection_status.clone();
     let devices_for_nearby = known_devices.clone();
     *nearby_click.borrow_mut() = Some(Box::new(move |choice| {
         *selected_for_nearby.borrow_mut() = Some(choice.clone());
         if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
-            status_for_nearby.set_subtitle(&format!("Selected destination: {}", device.name));
+            selected_available_for_nearby.set(device.reachable);
+            status_for_nearby.set_subtitle(if device.reachable {
+                &format!("Selected destination: {}", device.name)
+            } else {
+                "Selected destination is offline."
+            });
         }
     }));
 
@@ -190,6 +202,8 @@ fn build_ui(app: &adw::Application) {
     let button_for_refresh = refresh_button.clone();
     let devices_for_refresh = known_devices.clone();
     let selected_for_refresh = selected_device.clone();
+    let selected_available_for_refresh = selected_device_available.clone();
+    let selection_status_for_refresh = selection_status.clone();
     let status_for_refresh = discovery_status.clone();
     let spinner_for_refresh = discovery_spinner.clone();
     let nearby_flow_for_refresh = nearby_device_flow.clone();
@@ -199,7 +213,10 @@ fn build_ui(app: &adw::Application) {
     let nearby_cb_for_refresh = nearby_click.clone();
     refresh_button.connect_clicked(move |_| {
         devices_for_refresh.borrow_mut().clear();
-        clear_selected_device(&selected_for_refresh);
+        selected_available_for_refresh.set(false);
+        if selected_for_refresh.borrow().is_some() {
+            selection_status_for_refresh.set_subtitle("Rediscovering selected device…");
+        }
         render_nearby_devices(
             &nearby_flow_for_refresh,
             &nearby_rows_for_refresh,
@@ -222,6 +239,8 @@ fn build_ui(app: &adw::Application) {
     let receiver = event_receiver;
     let devices_for_events = known_devices.clone();
     let selected_for_events = selected_device.clone();
+    let selected_available_for_events = selected_device_available.clone();
+    let selection_status_for_events = selection_status.clone();
     let status_for_events = discovery_status.clone();
     let spinner_for_events = discovery_spinner.clone();
     let registry_for_events = backend_registry.clone();
@@ -282,7 +301,10 @@ fn build_ui(app: &adw::Application) {
                     backend::BackendState::Unavailable { .. }
                     | backend::BackendState::Failed { .. } => {
                         devices_for_events.borrow_mut().clear();
-                        clear_selected_device(&selected_for_events);
+                        selected_available_for_events.set(false);
+                        if selected_for_events.borrow().is_some() {
+                            selection_status_for_events.set_subtitle("Selected destination is unavailable.");
+                        }
                         redraw_device_views(
                             &devices_for_events.borrow(),
                             &registry_for_events.borrow(),
@@ -320,6 +342,16 @@ fn build_ui(app: &adw::Application) {
                     devices_for_events
                         .borrow_mut()
                         .insert(device.id.clone(), device);
+                    if let Some(selection) = selected_for_events.borrow().as_ref() {
+                        if let Some(selected) = devices_for_events.borrow().get(&selection.device) {
+                            selected_available_for_events.set(selected.reachable);
+                            selection_status_for_events.set_subtitle(if selected.reachable {
+                                &format!("Selected destination: {}", selected.name)
+                            } else {
+                                "Selected destination is offline."
+                            });
+                        }
+                    }
                     let devices = devices_for_events.borrow();
                     redraw_device_views(
                         &devices,
@@ -350,6 +382,14 @@ fn build_ui(app: &adw::Application) {
                 }
                 backend::BackendEvent::DeviceLost(device_id) => {
                     devices_for_events.borrow_mut().remove(&device_id);
+                    if selected_for_events
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|selection| selection.device == device_id)
+                    {
+                        selected_available_for_events.set(false);
+                        selection_status_for_events.set_subtitle("Selected destination is offline.");
+                    }
                     redraw_device_views(
                         &devices_for_events.borrow(),
                         &registry_for_events.borrow(),
@@ -538,6 +578,7 @@ fn build_ui(app: &adw::Application) {
         let rows = file_rows.clone();
         let button = send_button.clone();
         let device = selected_device.clone();
+        let device_available = selected_device_available.clone();
         let status = send_selection_status.clone();
         let destinations = send_device_group.clone();
         move |removed_path| {
@@ -548,7 +589,7 @@ fn build_ui(app: &adw::Application) {
             }
             status.set_label(&selected_files_summary(&files.borrow()));
             destinations.set_sensitive(remaining > 0);
-            button.set_sensitive(send_is_ready(&device, &files));
+            button.set_sensitive(send_is_ready(&device, &files, device_available.get()));
         }
     }));
     render_selected_files(
@@ -692,6 +733,7 @@ fn build_ui(app: &adw::Application) {
     let status_label = send_selection_status.clone();
     let files_for_chooser = selected_files.clone();
     let device_for_chooser = selected_device.clone();
+    let device_available_for_chooser = selected_device_available.clone();
     let button_for_chooser = send_button.clone();
     let result_for_chooser = send_result_status.clone();
     let file_group_for_chooser = file_group.clone();
@@ -716,6 +758,7 @@ fn build_ui(app: &adw::Application) {
         let status = status_label.clone();
         let files = files_for_chooser.clone();
         let device = device_for_chooser.clone();
+        let device_available = device_available_for_chooser.clone();
         let button = button_for_chooser.clone();
         let result = result_for_chooser.clone();
         let group = file_group_for_chooser.clone();
@@ -748,7 +791,7 @@ fn build_ui(app: &adw::Application) {
                     &transfers.borrow(),
                     &send_cb,
                 );
-                button.set_sensitive(send_is_ready(&device, &files));
+                button.set_sensitive(send_is_ready(&device, &files, device_available.get()));
                 result.set_subtitle("No transfer requested.");
                 status.set_label(&if count == 0 {
                     "No usable local files were selected.".to_string()
@@ -780,6 +823,7 @@ fn build_ui(app: &adw::Application) {
         let activity_group = transfer_activity_group.clone();
         let activity_rows = transfer_activity_rows.clone();
         let selected_device = selected_device.clone();
+        let selected_device_available = selected_device_available.clone();
         let known_devices = known_devices.clone();
         Rc::new(move |selection: DeviceSelection| {
             let files_for_request = files.borrow().clone();
@@ -807,6 +851,7 @@ fn build_ui(app: &adw::Application) {
             let result = result.clone();
             let spinner = spinner.clone();
             let device_check = selected_device.clone();
+            let device_available_check = selected_device_available.clone();
             let files_check = files.clone();
             let selection_status = selection_status.clone();
             let file_group = file_group.clone();
@@ -827,7 +872,11 @@ fn build_ui(app: &adw::Application) {
                     spinner.set_visible(false);
                     spinner.stop();
                     result.set_subtitle("The backend for this device is not available.");
-                    button.set_sensitive(send_is_ready(&device_check, &files_check));
+                    button.set_sensitive(send_is_ready(
+                        &device_check,
+                        &files_check,
+                        device_available_check.get(),
+                    ));
                     return;
                 };
                 let selection_for_retry = selection.clone();
@@ -944,7 +993,11 @@ fn build_ui(app: &adw::Application) {
                 }
                 spinner.set_visible(false);
                 spinner.stop();
-                button.set_sensitive(send_is_ready(&device_check, &files_check));
+                button.set_sensitive(send_is_ready(
+                    &device_check,
+                    &files_check,
+                    device_available_check.get(),
+                ));
             });
         })
     };
@@ -952,6 +1005,7 @@ fn build_ui(app: &adw::Application) {
     *retry_callback.borrow_mut() = Some(Box::new({
         let requests = retry_requests.clone();
         let selected = selected_device.clone();
+        let selected_available = selected_device_available.clone();
         let files = selected_files.clone();
         let file_group = file_group.clone();
         let file_rows = file_rows.clone();
@@ -966,11 +1020,17 @@ fn build_ui(app: &adw::Application) {
                 return;
             };
             *selected.borrow_mut() = Some(selection.clone());
+            let available = devices.borrow().get(&selection.device).is_some_and(|device| device.reachable);
+            selected_available.set(available);
             *files.borrow_mut() = selected_paths.clone();
             render_selected_files(&file_group, &file_rows, &selected_paths, &remove_callback);
             destinations.set_sensitive(true);
             if let Some(device) = devices.borrow().get(&selection.device) {
-                selection_status.set_subtitle(&format!("Selected destination: {}", device.name));
+                selection_status.set_subtitle(if device.reachable {
+                    &format!("Selected destination: {}", device.name)
+                } else {
+                    "The previous destination is currently offline."
+                });
             } else {
                 selection_status.set_subtitle("The previous destination is currently offline.");
             }
@@ -1213,17 +1273,17 @@ mod tests {
         let device = Rc::new(RefCell::new(None));
         let files = Rc::new(RefCell::new(Vec::new()));
 
-        assert!(!send_is_ready(&device, &files));
+        assert!(!send_is_ready(&device, &files, false));
         *device.borrow_mut() = Some(DeviceSelection {
             backend: backend::BackendId("valent".into()),
             device: backend::DeviceId("device-1".into()),
         });
-        assert!(!send_is_ready(&device, &files));
+        assert!(!send_is_ready(&device, &files, true));
         files.borrow_mut().push(PathBuf::from("/tmp/example.txt"));
-        assert!(send_is_ready(&device, &files));
+        assert!(send_is_ready(&device, &files, true));
 
         *device.borrow_mut() = None;
-        assert!(!send_is_ready(&device, &files));
+        assert!(!send_is_ready(&device, &files, true));
     }
 
     #[test]
