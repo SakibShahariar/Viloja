@@ -212,6 +212,7 @@ fn build_ui(app: &adw::Application) {
     let selected_for_nearby = selected_device.clone();
     let selected_available_for_nearby = selected_device_available.clone();
     let status_for_nearby = selection_status.clone();
+    let send_button_for_nearby = send_button.clone();
     let devices_for_nearby = known_devices.clone();
     *nearby_click.borrow_mut() = Some(Box::new(move |choice| {
         *selected_for_nearby.borrow_mut() = Some(choice.clone());
@@ -223,6 +224,7 @@ fn build_ui(app: &adw::Application) {
             } else {
                 "Selected destination is offline."
             });
+            send_button_for_nearby.set_label(&format!("Send to {}", device.name));
         }
     }));
 
@@ -621,7 +623,7 @@ fn build_ui(app: &adw::Application) {
         .spacing(8)
         .build();
     choose_content.append(&gtk::Image::from_icon_name("document-open-symbolic"));
-    choose_content.append(&gtk::Label::new(Some("Choose files…")));
+    choose_content.append(&gtk::Label::new(Some("Add files")));
     choose_button.set_child(Some(&choose_content));
     let send_selection_status = gtk::Label::builder()
         .label("No files selected yet")
@@ -851,9 +853,15 @@ fn build_ui(app: &adw::Application) {
                     .filter_map(|item| item.downcast::<gio::File>().ok())
                     .filter_map(|file| file.path())
                     .collect();
-                let count = selected.len();
-                *files.borrow_mut() = selected.clone();
-                render_selected_files(&group, &rows, &selected, &remove_callback);
+                let mut combined = files.borrow().clone();
+                for path in selected {
+                    if !combined.contains(&path) {
+                        combined.push(path);
+                    }
+                }
+                let count = combined.len();
+                *files.borrow_mut() = combined.clone();
+                render_selected_files(&group, &rows, &combined, &remove_callback);
                 send_devices.set_sensitive(count > 0);
                 render_send_devices(
                     &send_devices,
@@ -869,7 +877,7 @@ fn build_ui(app: &adw::Application) {
                 status.set_label(&if count == 0 {
                     "No usable local files were selected.".to_string()
                 } else {
-                    selected_files_summary(&selected)
+                    selected_files_summary(&combined)
                 });
             }
             dialog.destroy();
