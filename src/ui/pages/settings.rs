@@ -16,6 +16,39 @@ pub(in crate::ui) fn build(
         "Manage received files, inspect sharing service support, and troubleshoot issues.",
     );
 
+    let preferences = gio::Settings::new("io.github.SakibShahariar.Viloja");
+    let show_help = preferences.boolean("show-help-text");
+    if !show_help {
+        settings.set_description(None);
+    }
+
+    let appearance_group = adw::PreferencesGroup::builder()
+        .title("Appearance")
+        .build();
+    let help_text_row = adw::SwitchRow::builder()
+        .title("Show help text")
+        .active(show_help)
+        .build();
+    appearance_group.add(&help_text_row);
+    settings.add(&appearance_group);
+
+    let settings_for_help = preferences.clone();
+    let page_for_help = settings.clone();
+    help_text_row.connect_active_notify(move |row| {
+        let active = row.is_active();
+        if settings_for_help.set_boolean("show-help-text", active).is_err() {
+            row.set_active(!active);
+            return;
+        }
+        if active {
+            page_for_help.set_description(Some(
+                "Manage received files, inspect sharing service support, and troubleshoot issues.",
+            ));
+        } else {
+            page_for_help.set_description(None);
+        }
+    });
+
     let receiving_group = adw::PreferencesGroup::builder()
         .title("Receiving")
         .description("Incoming transfers always require approval. Received files are saved here.")
