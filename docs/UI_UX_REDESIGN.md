@@ -54,18 +54,20 @@ A web/React/Tailwind-specific skill is not an implementation specification for R
 
 ## Information architecture
 
-The target application has four persistent destinations:
+The target application has **two persistent destinations**:
 
-1. **Nearby** — discover and choose a recipient; primary starting point.
-2. **Transfers** — incoming approvals, active work, and recent session activity.
-3. **History** — durable, searchable past exchanges once persistence exists.
-4. **Settings** — receiving location, backend information, diagnostics, and real preferences.
+1. **Home** — nearby devices, file selection, and the send composer in one continuous workspace.
+2. **Activity** — incoming approvals, active transfers, and recent session outcomes.
 
-**Send files is a task flow, not a permanent destination.** Start it from Nearby or the global Share action. The composer can be a dedicated in-window page/route so Back returns to the previous context. It must not become a modal maze or lose the selected recipient when users go back to add files.
+**Settings** opens from the header menu as a focused dialog/window. It is not a persistent destination. There is no separate History destination until durable history exists; Activity must clearly state that records are kept only until Viloja closes.
 
-**Implementation status:** the current `main` branch uses four persistent destinations (Nearby, Transfers, History, Settings) and a named in-window `share` route. Nearby device selection opens the composer, the global Share action opens it directly, and Back returns to Nearby. The composer shows the selected recipient, allows another recipient to be chosen from the available-device list, uses a native suggested-action Send button, and summarizes selected file count and total size when file metadata is readable. Device identity icons use the active GTK accent roles rather than fixed light/dark colors. Nearby keeps a discovery indicator visible while waiting for peers, explains the no-device state without assuming both devices share Wi-Fi, and sorts reachable devices ahead of offline paired devices. Automated tests cover reachability ordering. The Transfers view now uses animated activity indicators for in-progress work, compact progress bars when totals are known, and byte summaries when only transferred bytes are available. Incoming approval actions have a clearer primary/destructive/secondary hierarchy. Settings now presents each backend as a compact expandable summary with individual capability details, keeping technical information available without filling the page with long paragraphs. The History destination now explains that records are not persisted yet and links directly to current Transfers activity instead of leaving users at a dead end. The Nearby header and Share workspace also switch to tighter spacing and a stacked refresh action below 500sp, while the existing bottom navigation remains active for narrow windows. Persistent history and several proposed composer enhancements remain incomplete; visual acceptance still requires inspection in a live GNOME session.
+**The Home workflow combines Nearby and Share.** Users may start by choosing a recipient or by adding files. Neither action depends on the other being completed first. The selected recipient and selected files remain visible together. Refreshing discovery must not silently discard files or clear a still-valid recipient. Send requires an explicit action and a valid reachable recipient plus valid files.
 
-### Global shell
+**Incoming requests are global attention items.** They must be discoverable from either destination, queued safely, and require explicit Accept/Reject. Notifications and approval dialogs must respect GNOME focus behavior and actual backend capabilities.
+
+**Implementation status:** the current main branch still uses four persistent destinations (Nearby, Transfers, History, Settings) and a separate in-window Share route. The approved redesign replaces that structure with Home and Activity, moves Settings to a header-menu dialog, and combines device selection/file composition on Home. The seven visual mockups are references, not screenshots of the running app. See [the master implementation plan](REDESIGN_IMPLEMENTATION_PLAN.md) for complete flows, mockup inventory, acceptance checklist, and decision log.
+
+## Global shell
 
 - App header: Viloja identity, current destination title, contextual primary action, and navigation appropriate to the available width.
 - Wide windows: use a compact top-level navigation or a two-pane layout only when it creates a real browsing benefit. Do not force a sidebar solely to fill space.
@@ -76,94 +78,75 @@ The target application has four persistent destinations:
 
 ## Core journeys
 
-### A. Send to a nearby device
+### Home — send to a nearby device
 
-1. Nearby shows backend availability and current discovery state.
-2. The user chooses a device. The selected recipient becomes a persistent, visible part of the share flow.
-3. The user adds files through the native file chooser. Drag-and-drop is shown only after it is implemented and validated.
-4. The composer displays selected file names, sizes, count, and removable items; it validates inaccessible or vanished files before submission.
-5. The user confirms Send. The app immediately communicates that the request was submitted, then updates only from backend events.
-6. The user can navigate to Transfers without losing the transfer record or confusing it with delivery confirmation.
+1. Home shows discovery state and nearby devices.
+2. The user may add files before, during, or after discovery.
+3. The user may choose a device before or after adding files.
+4. Recipient and file selection remain visible together.
+5. The composer shows filenames, sizes, count, total size, and remove actions when metadata is available.
+6. Send is enabled only when the recipient is reachable and all selected files are valid.
+7. The user explicitly presses Send. Status updates only from backend events.
 
-### B. Receive from a nearby device
+### Receive from a nearby device
 
-1. An incoming request appears as a distinct, high-priority item in Transfers and may trigger a notification when that capability is implemented.
-2. Show sender identity as reported by the backend, file names/count, total size when known, and exact destination folder.
+1. An incoming request is surfaced regardless of the current destination and may trigger a GNOME notification when supported.
+2. Show sender identity as reported by the backend, filenames/count, total size when known, and exact destination folder.
 3. Accept and Reject are explicit actions. Never auto-accept.
-4. Explain the consequence before an irreversible decision when needed. Dismiss must have defined remote semantics; do not silently leave a peer request pending.
-5. Show received/completed only after the backend confirms the corresponding event and file finalization succeeds.
-6. Provide an Open Folder or reveal action only when the target path is known and the action is wired.
+4. Queue multiple requests safely. Dialog presentation must not steal focus unexpectedly or bury another request.
+5. Dismissal must have defined semantics; do not silently leave a peer request pending without a return path.
+6. Show received/completed only after the backend confirms the corresponding event and file finalization succeeds.
+7. Provide Open Folder/reveal only when the target path is known and the action is wired.
 
-### C. Recover from failure
+### Activity and recovery
 
-- Keep a failed transfer visible with a safe, actionable reason.
-- Offer Retry only when the backend says the failure is retryable and the original source selection is still available.
-- If a device disappears, retain the transfer outcome and distinguish peer unavailability from a local file error.
-- Do not invent progress, percentage, ETA, completion, or cancellation.
-- If an outcome is uncertain, say so and provide a safe next step rather than automatically resending.
+Activity combines pending approvals, active transfers, and recent session outcomes. Keep failed transfers visible with safe reasons. Offer Retry only when the backend says it is retryable and the original source selection remains available. If a device disappears, distinguish peer unavailability from a local file error. Do not invent progress, percentage, ETA, completion, or cancellation. Valent remains submitted-only because its tested interface exposes no progress or completion. State clearly that activity is session-only until persistence is implemented.
 
 ## Page contracts
 
-### Nearby
+### Home
 
-Purpose: find a recipient and begin a share.
+Purpose: discover a recipient and compose a share without navigating to another destination.
 
 Content order:
 1. Page title and concise explanation.
-2. Backend/discovery state and a clear Scan again action.
+2. Backend/discovery state and Scan again action.
 3. Nearby devices in a compact, scannable list.
-4. Helpful empty/error state with actionable recovery.
-5. Optional manual/QR connection entry only after a real implementation exists.
+4. File composer: Add files/drop target when empty; file count, total size, Add files, and removable file rows after selection.
+5. A bottom Send summary/action when recipient and files are ready.
 
-Device rows should prioritize device name, device type, availability/reachability, and backend identity when multiple backends can expose the same peer. Do not show fake signal strength, distance, online indicators, or platform metadata the backend does not provide. The selected row must be unmistakable without relying on color alone.
+Users can add files while scanning or when no devices are found. Device selection and file selection are independent. Preserve both across refreshes and harmless navigation. If a selected device becomes unavailable, keep the selection visible but disable Send with a clear reason. Revalidate file existence/readability before submission. Drag-and-drop is shown only after implementation and validation. The bottom action must remain reachable without covering content at short heights.
 
-States: starting, scanning, devices found, no devices, backend unavailable, discovery error, stale/disconnected device, and selected recipient.
+States: starting, scanning, devices found, no devices, backend unavailable, discovery error, stale/disconnected device, selected recipient, no files, files selected, invalid/vanished file, and ready to send.
 
-### Share composer
+### Activity
 
-Purpose: confirm what is being shared and where it is going.
+Purpose: answer “what needs my attention?” and “what is happening now?”
 
-- Show recipient identity at the top with a Change recipient action.
-- Make Add files the clear primary input action.
-- Use a clean file list with filename, readable size, file-type icon, and a per-item remove action.
-- Show total file count and total size when they can be computed.
-- Keep Send disabled until recipient and valid content are both present.
-- Explain unsupported content or backend capability before the user submits.
-- Use a clear Back action that preserves the current selection.
+Use clear sections:
+- Needs your attention — incoming approvals.
+- In progress — active/queued work.
+- Finished — completed, failed, and submitted-only session outcomes.
 
-The composer is an in-window workflow. A modal is reserved for a focused confirmation or decision, not for the entire multi-step task.
-
-### Transfers
-
-Purpose: answer “what is happening now?” and “what needs my attention?”
-
-Use clear sections or filters for:
-- Needs your approval
-- Active / queued
-- Recently finished
-
-Each transfer item should show direction, peer, file summary, truthful state, and progress only when available. Use a progress bar for actual determinate byte progress; use an indeterminate activity indicator for real work without a known total; do not animate a fake transfer. Keep Retry/Cancel/Reveal actions contextual and capability-gated.
+Each item shows direction, peer, file summary, truthful state, and progress only when available. Use a progress bar for actual determinate byte progress; use an indeterminate activity indicator for real work without a known total; do not animate fake progress. Keep Retry/Cancel/Reveal actions contextual and capability-gated. State that items are retained only until Viloja closes.
 
 Valent's tested interface exposes submission but not transfer progress or completion. The UI must retain submitted-only wording for Valent. Quick Share events expose progress/terminal states, but real-device validation remains a separate gate.
 
-### History
-
-Purpose: find a past exchange and understand its outcome.
-
-Target records: timestamp, direction, peer, file summary, backend, outcome, and safe failure details. Search/filter/clear controls are appropriate once local persistence is implemented. Until then, show an honest not-yet-available state; never turn the in-memory session list into a claim of persistent history.
-
 ### Settings
 
-Purpose: configure real application preferences and understand installed backends.
+Purpose: configure real preferences and understand installed backends. Open from the header menu in a focused Adw dialog/window.
 
-Keep the page focused:
-- Receiving folder and Open Folder action.
+Keep the interface concise:
+- Receiving folder and Change action.
 - Backend availability and capability details.
-- Privacy/visibility controls only when a backend can actually apply and persist them.
 - Diagnostics and log controls.
 - About, version, license, and support links.
 
 Do not add speculative preferences, generic toggles, duplicate explanations, or large stacks of PreferencesGroups. Settings should feel calm and scannable, not like a debug console.
+
+### History
+
+There is no separate History destination in the approved navigation. Do not add persistent-history search/filter/clear UI until durable storage exists. Activity is session-only and must say so.
 
 ## Visual language: Viloja
 
@@ -266,12 +249,12 @@ Each phase must remain buildable and keep existing backend behavior intact. Do n
 
 ### Current truth boundary
 
-The application now exposes four persistent destinations (Nearby, Transfers, History, Settings); the share composer is an in-window route opened from Nearby or the global Share action. The GTK page implementation remains concentrated in `src/ui/mod.rs` and will be decomposed incrementally. Quick Share supports outbound transfers with byte progress/terminal events and incoming requests requiring explicit approval; its receive path still needs live-device validation. Valent discovery and outbound submission remain experimental; its tested D-Bus interface does not expose progress or completion. Persistent history, cancellation, resume, and alternative router-free transports are not implemented or verified. The target design must preserve these limits until implementation and evidence change them.
+The application now exposes four persistent destinations (Nearby, Transfers, History, Settings); the share composer is an in-window route opened from Nearby or the global Share action. The GTK page implementation remains concentrated in `src/ui/mod.rs` and will be decomposed incrementally. Quick Share supports outbound transfers with byte progress/terminal events and incoming requests requiring explicit approval; its receive path still needs live-device validation. Valent discovery and outbound submission remain experimental; its tested D-Bus interface does not expose progress or completion. Persistent history, cancellation, resume, and alternative router-free transports are not implemented or verified. The target design must preserve these limits until implementation and evidence change them. The approved two-destination flow, mockup inventory, architecture boundaries, implementation phases, and acceptance checklist are maintained in [REDESIGN_IMPLEMENTATION_PLAN.md](REDESIGN_IMPLEMENTATION_PLAN.md).
 
 ## Design decision log
 
 - **DD-001 — Platform guidelines are inputs, not a ceiling.** Viloja may establish a distinctive visual language while retaining native GTK accessibility and interaction semantics.
-- **DD-002 — Four persistent destinations.** Nearby, Transfers, History, Settings. Sending is a contextual workflow launched from Nearby or Share, not a permanent top-level destination.
+- **DD-002 — Two persistent destinations.** Home and Activity. Settings opens from the header menu; there is no separate History destination until durable history exists. Home combines nearby devices and file composition, and users may start with either. This supersedes the earlier four-destination proposal.
 - **DD-003 — Honest transfer semantics.** Display only states and progress supported by the selected backend.
 - **DD-004 — Adaptive by available window.** Use responsive composition rather than device-type assumptions or copied Android breakpoints.
 - **DD-005 — AI skills are review aids.** Use implementation-agnostic UX methods after inspecting their contents; do not import framework-specific code or executable tooling.
