@@ -125,7 +125,7 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 
 - [x] **Phase 0 — Record decisions:** update UI_UX_REDESIGN.md, this plan, and README navigation summary; mark old four-destination decision superseded.
 - [x] **Phase 1 — Shell and Home structure:** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving the existing send path.
-- [~] **Phase 2 — Home state/composer (in progress):** file-first/device-first flows, persistent recipient selection, reachable-device gating, file removal, and responsive Send summary. Empty-state drop target and native drag/drop remain unimplemented; do not advertise drag/drop yet.
+- [~] **Phase 2 — Home state/composer (in progress):** file-first/device-first flows, persistent recipient selection, reachable-device gating, file removal, and responsive Send summary. Native GTK file-list drag-and-drop is now wired to the same append/deduplicate/render path as the chooser; it accepts local regular files only. CI and manual GNOME drag/drop validation are still pending.
 - [x] **Phase 3 — Activity consolidation:** one Activity destination now contains incoming approvals and session transfer activity; History was removed because durable persistence is not implemented. Continue visual cleanup in Phase 6.
 - [~] **Phase 4 — Incoming attention (partial):** global in-app banner and GNOME notification announce requests; Activity contains explicit Accept/Reject controls; request rows show backend, sender, file count/names, and total size when available. Pending requests cannot be dismissed from the UI. Safe multi-request queueing, notification re-entry to a specific request, and a dedicated approval dialog remain to be implemented and tested.
 - [ ] **Phase 5 — Settings dialog:** compact task-oriented layout; only wired settings/capability claims.
@@ -143,7 +143,7 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [ ] Offline/disappeared recipient disables Send without discarding files.
 - [ ] File removal, duplicates, large files, inaccessible/vanished files handled.
 - [ ] Send requires explicit action and valid recipient/files.
-- [ ] No false drag/drop affordance.
+- [x] Native file-list drop target appends local files through the shared composer path; folders/remote URIs are ignored and duplicate paths are not added. Manual Fedora/GNOME validation remains pending.
 
 ### Incoming
 - [ ] Request visible while on Home and Activity.
