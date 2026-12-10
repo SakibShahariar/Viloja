@@ -18,10 +18,11 @@ pub(in crate::ui) fn build(
 
     let preferences = gio::Settings::new("io.github.SakibShahariar.Viloja");
     let show_help = preferences.boolean("show-help-text");
-    if !show_help {
-        settings.set_description(None);
-        window.add_css_class("viloja-hide-help");
-    }
+    settings.set_description(if show_help {
+        "Manage received files, inspect sharing service support, and troubleshoot issues."
+    } else {
+        ""
+    });
 
     let appearance_group = adw::PreferencesGroup::builder()
         .title("Appearance")
@@ -42,15 +43,13 @@ pub(in crate::ui) fn build(
             row.set_active(!active);
             return;
         }
-        if active {
-            window_for_help.remove_css_class("viloja-hide-help");
-            page_for_help.set_description(Some(
-                "Manage received files, inspect sharing service support, and troubleshoot issues.",
-            ));
+        page_for_help.set_description(if active {
+            "Manage received files, inspect sharing service support, and troubleshoot issues."
         } else {
-            window_for_help.add_css_class("viloja-hide-help");
-            page_for_help.set_description(None);
-        }
+            ""
+        });
+        set_help_text_visible(&window_for_help, active);
+        set_help_text_visible(&page_for_help, active);
     });
 
     let receiving_group = adw::PreferencesGroup::builder()
@@ -205,5 +204,7 @@ pub(in crate::ui) fn build(
     );
     settings.add(&about_group);
 
+    set_help_text_visible(window, show_help);
+    set_help_text_visible(&settings, show_help);
     settings
 }
