@@ -351,6 +351,22 @@ pub(super) fn render_transfer_activity(
     }
 }
 
+/// Insert or refresh a pending request without changing its original arrival
+/// position. Duplicate backend events must not move an older request behind newer
+/// requests in the approval queue.
+pub(super) fn upsert_incoming_request(
+    requests: &mut Vec<backend::IncomingTransfer>,
+    request: backend::IncomingTransfer,
+) -> bool {
+    if let Some(existing) = requests.iter_mut().find(|item| item.id == request.id) {
+        *existing = request;
+        false
+    } else {
+        requests.push(request);
+        true
+    }
+}
+
 pub(super) fn render_incoming_requests(
     group: &adw::PreferencesGroup,
     rows: &GroupRows,
