@@ -189,8 +189,9 @@ fn build_ui(app: &adw::Application) {
         *selected_for_nearby.borrow_mut() = Some(choice.clone());
         if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
             selected_available_for_nearby.set(device.reachable);
+            let destination_text = format!("Selected destination: {}", device.name);
             status_for_nearby.set_subtitle(if device.reachable {
-                &format!("Selected destination: {}", device.name)
+                &destination_text
             } else {
                 "Selected destination is offline."
             });
@@ -303,7 +304,8 @@ fn build_ui(app: &adw::Application) {
                         devices_for_events.borrow_mut().clear();
                         selected_available_for_events.set(false);
                         if selected_for_events.borrow().is_some() {
-                            selection_status_for_events.set_subtitle("Selected destination is unavailable.");
+                            selection_status_for_events
+                                .set_subtitle("Selected destination is unavailable.");
                         }
                         redraw_device_views(
                             &devices_for_events.borrow(),
@@ -345,8 +347,10 @@ fn build_ui(app: &adw::Application) {
                     if let Some(selection) = selected_for_events.borrow().as_ref() {
                         if let Some(selected) = devices_for_events.borrow().get(&selection.device) {
                             selected_available_for_events.set(selected.reachable);
+                            let destination_text =
+                                format!("Selected destination: {}", selected.name);
                             selection_status_for_events.set_subtitle(if selected.reachable {
-                                &format!("Selected destination: {}", selected.name)
+                                &destination_text
                             } else {
                                 "Selected destination is offline."
                             });
@@ -388,7 +392,8 @@ fn build_ui(app: &adw::Application) {
                         .is_some_and(|selection| selection.device == device_id)
                     {
                         selected_available_for_events.set(false);
-                        selection_status_for_events.set_subtitle("Selected destination is offline.");
+                        selection_status_for_events
+                            .set_subtitle("Selected destination is offline.");
                     }
                     redraw_device_views(
                         &devices_for_events.borrow(),
@@ -533,11 +538,13 @@ fn build_ui(app: &adw::Application) {
         .spacing(20)
         .build();
 
-    content.append(&gtk::Label::builder()
-        .label("Files to send")
-        .css_classes(["title-3"])
-        .xalign(0.0)
-        .build());
+    content.append(
+        &gtk::Label::builder()
+            .label("Files to send")
+            .css_classes(["title-3"])
+            .xalign(0.0)
+            .build(),
+    );
     content.append(
         &gtk::Label::builder()
             .label("Recipient")
@@ -634,12 +641,7 @@ fn build_ui(app: &adw::Application) {
     home_content.append(&content);
     home_clamp.set_child(Some(&home_content));
     home.set_child(Some(&home_clamp));
-    stack.add_titled_with_icon(
-        &home,
-        Some("home"),
-        "Home",
-        "document-send-symbolic",
-    );
+    stack.add_titled_with_icon(&home, Some("home"), "Home", "document-send-symbolic");
     let choose_for_header = choose_button.clone();
     share_action.connect_clicked(move |_| choose_for_header.emit_clicked());
 
@@ -1020,14 +1022,18 @@ fn build_ui(app: &adw::Application) {
                 return;
             };
             *selected.borrow_mut() = Some(selection.clone());
-            let available = devices.borrow().get(&selection.device).is_some_and(|device| device.reachable);
+            let available = devices
+                .borrow()
+                .get(&selection.device)
+                .is_some_and(|device| device.reachable);
             selected_available.set(available);
             *files.borrow_mut() = selected_paths.clone();
             render_selected_files(&file_group, &file_rows, &selected_paths, &remove_callback);
             destinations.set_sensitive(true);
             if let Some(device) = devices.borrow().get(&selection.device) {
+                let destination_text = format!("Selected destination: {}", device.name);
                 selection_status.set_subtitle(if device.reachable {
-                    &format!("Selected destination: {}", device.name)
+                    &destination_text
                 } else {
                     "The previous destination is currently offline."
                 });
