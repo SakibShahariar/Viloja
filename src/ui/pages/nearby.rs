@@ -1,4 +1,4 @@
-use super::super::components::{page_heading, render_nearby_devices, DeviceSelection, FlowRows};
+use super::super::components::{page_heading, render_nearby_devices, DeviceSelection, FlowRows, SelectedDevice};
 use crate::backend;
 use adw::prelude::*;
 
@@ -23,6 +23,7 @@ pub(in crate::ui) fn build(
         std::cell::RefCell<std::collections::HashMap<backend::DeviceId, backend::Device>>,
     >,
     backend_registry: &std::rc::Rc<std::cell::RefCell<backend::BackendRegistry>>,
+    selected_device: &SelectedDevice,
     nearby_click: &std::rc::Rc<std::cell::RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) -> NearbyPage {
     let content = gtk::Box::builder()
@@ -97,6 +98,7 @@ pub(in crate::ui) fn build(
         &empty_state,
         &known_devices.borrow(),
         &backend_registry.borrow(),
+        selected_device,
         nearby_click,
     );
 
