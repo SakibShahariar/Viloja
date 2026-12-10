@@ -167,12 +167,10 @@ fn build_ui(app: &adw::Application) {
         &backend_registry,
         &nearby_click,
     );
-    let nearby = nearby_page.page.clone();
     let discovery_status = nearby_page.discovery_status.clone();
     let discovery_spinner = nearby_page.discovery_spinner.clone();
     let refresh_button = nearby_page.refresh_button.clone();
     let nearby_empty_state = nearby_page.empty_state.clone();
-    let nearby_clamp = nearby_page.clamp.clone();
     let nearby_content = nearby_page.content.clone();
     let discovery_header = nearby_page.header.clone();
     let discovery_header_spacer = nearby_page.header_spacer.clone();
@@ -490,17 +488,6 @@ fn build_ui(app: &adw::Application) {
     // Home combines nearby discovery and the share composer in one workspace.
 
     // Send files - transfer workspace, not a settings form
-    let send = gtk::ScrolledWindow::builder()
-        .vexpand(true)
-        .hexpand(true)
-        .build();
-    let clamp = adw::Clamp::builder()
-        .maximum_size(980)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(24)
-        .margin_bottom(32)
-        .build();
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(20)
@@ -587,8 +574,6 @@ fn build_ui(app: &adw::Application) {
     content.append(&transfer_card);
 
     // Merge discovery and the composer into one scrolling Home workspace.
-    nearby_content.unparent();
-    content.unparent();
     let home = gtk::ScrolledWindow::builder()
         .vexpand(true)
         .hexpand(true)
@@ -696,10 +681,9 @@ fn build_ui(app: &adw::Application) {
     );
     compact_content.add_setter(&discovery_header_spacer, "visible", Some(&false.to_value()));
     compact_content.add_setter(&refresh_button, "halign", Some(&gtk::Align::End.to_value()));
-    compact_content.add_setter(&nearby_clamp, "margin-start", Some(&16i32.to_value()));
-    compact_content.add_setter(&nearby_clamp, "margin-end", Some(&16i32.to_value()));
-    compact_content.add_setter(&clamp, "margin-start", Some(&16i32.to_value()));
-    compact_content.add_setter(&clamp, "margin-end", Some(&16i32.to_value()));
+    compact_content.add_setter(&home_clamp, "margin-start", Some(&16i32.to_value()));
+    compact_content.add_setter(&home_clamp, "margin-end", Some(&16i32.to_value()));
+    compact_content.add_setter(&home_content, "spacing", Some(&20i32.to_value()));
     compact_content.add_setter(&nearby_content, "spacing", Some(&16i32.to_value()));
     compact_content.add_setter(&content, "spacing", Some(&16i32.to_value()));
     window.add_breakpoint(compact_content);
