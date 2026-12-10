@@ -28,6 +28,12 @@ pub(super) fn install_styles() {
         .viloja-device-row {\
             padding-top: 3px;\
             padding-bottom: 3px;\
+        }\
+        .viloja-device-row-selected {\
+            background-color: alpha(@accent_bg_color, 0.18);\
+            outline: 2px solid alpha(@accent_color, 0.75);\
+            outline-offset: -2px;\
+            border-radius: 12px;\
         }",
     );
     gtk::style_context_add_provider_for_display(
@@ -587,10 +593,18 @@ pub(in crate::ui) fn render_nearby_devices(
             device: device.id.clone(),
         };
         let callback = callback.clone();
+        let list_for_selection = list.clone();
+        let row_for_selection = row.clone();
         row.connect_activated(move |_| {
             if let Some(open) = callback.borrow().as_ref() {
                 open(selection.clone());
             }
+            let mut sibling = list_for_selection.first_child();
+            while let Some(widget) = sibling {
+                widget.remove_css_class("viloja-device-row-selected");
+                sibling = widget.next_sibling();
+            }
+            row_for_selection.add_css_class("viloja-device-row-selected");
         });
         list.append(&row);
         rows.borrow_mut().push(row.upcast());
