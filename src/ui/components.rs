@@ -1061,6 +1061,55 @@ pub(super) fn stop_backends(backends: &BackendSlots) {
     }
 }
 
+/// Restart discovery without racing a newly requested start against an
+/// unfinished stop. Each adapter is taken once and its lifecycle calls are
+/// awaited in order before it is returned to the shared slots.
+pub(super) fn restart_backends(
+    backends: BackendSlots,
+    events: std::sync::mpsc::Sender<backend::BackendEvent>,
+    refresh_button: gtk::Button,
+) {
+    diagnostics::record(
+        DiagnosticLevel::Info,
+        DiagnosticEvent::BackendRefreshStarted,
+    );
+    let count = backends.borrow().len();
+    if count == 0 {
+        refresh_button.set_sensitive(true);
+        return;
+    }
+
+    let pending = Rc::new(RefCell::new(count));
+    for index in 0..count {
+        let Some(mut adapter) = backends.borrow_mut()[index].take() else {
+            *pending.borrow_mut() -= 1;
+            if *pending.borrow() == 0 {
+                refresh_button.set_sensitive(true);
+            }
+            continue;
+        };
+        let backends = backends.clone();
+        let events = events.clone();
+        let button = refresh_button.clone();
+        let pending = pending.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let stop_result = adapter.stop().await;
+            let start_result = adapter.start(events).await;
+            backends.borrow_mut()[index] = Some(adapter);
+            *pending.borrow_mut() -= 1;
+            if *pending.borrow() == 0 {
+                button.set_sensitive(true);
+            }
+            if stop_result.is_err() || start_result.is_err() {
+                diagnostics::record(
+                    DiagnosticLevel::Error,
+                    DiagnosticEvent::BackendDiscoveryFailed,
+                );
+            }
+        });
+    }
+}
+
 pub(super) fn start_backends(
     backends: BackendSlots,
     events: std::sync::mpsc::Sender<backend::BackendEvent>,
