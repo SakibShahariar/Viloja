@@ -124,10 +124,10 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 ## 11. Implementation phases
 
 - [x] **Phase 0 — Record decisions:** update UI_UX_REDESIGN.md, this plan, and README navigation summary; mark old four-destination decision superseded.
-- [~] **Phase 1 — Shell and Home structure (in progress):** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving send behavior.
-- [ ] **Phase 2 — Home state/composer:** file-first/device-first flows, persistent selection, validation, removal, verified drag/drop, responsive Send summary.
+- [x] **Phase 1 — Shell and Home structure:** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving the existing send path.
+- [~] **Phase 2 — Home state/composer (in progress):** file-first/device-first flows, persistent recipient selection, reachable-device gating, file removal, and responsive Send summary. Empty-state drop target and native drag/drop remain unimplemented; do not advertise drag/drop yet.
 - [ ] **Phase 3 — Activity consolidation:** merge approvals, active work, session outcomes with truthful labels.
-- [ ] **Phase 4 — Incoming attention:** safe request queue, in-app approval, GNOME notifications, re-entry behavior.
+- [~] **Phase 4 — Incoming attention (partial):** global in-app banner and GNOME notification announce requests; Activity contains explicit Accept/Reject controls. Pending requests cannot be dismissed from the UI. Safe multi-request queueing, notification re-entry to a specific request, and a dedicated approval dialog remain to be implemented and tested.
 - [ ] **Phase 5 — Settings dialog:** compact task-oriented layout; only wired settings/capability claims.
 - [ ] **Phase 6 — Visual/adaptive polish:** mockup hierarchy, tonal surfaces, compact layout, keyboard/focus, text scaling, light/dark, short-height behavior.
 - [ ] **Phase 7 — Verification:** formatting, locked check/tests and CI; manual Fedora/GNOME and real Android Quick Share send/receive.
