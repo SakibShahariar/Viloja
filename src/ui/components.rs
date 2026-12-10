@@ -6,6 +6,21 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+pub(super) fn set_help_text_visible(root: &impl IsA<gtk::Widget>, visible: bool) {
+    fn visit(widget: &gtk::Widget, visible: bool) {
+        if widget.has_css_class("viloja-help-text") {
+            widget.set_visible(visible);
+        }
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            let next = current.next_sibling();
+            visit(&current, visible);
+            child = next;
+        }
+    }
+    visit(&root.clone().upcast(), visible);
+}
+
 pub(super) fn install_styles() {
     let Some(display) = gtk::gdk::Display::default() else {
         return;
@@ -28,9 +43,6 @@ pub(super) fn install_styles() {
         .viloja-device-row {\
             padding-top: 3px;\
             padding-bottom: 3px;\
-        }\
-        .viloja-hide-help .viloja-help-text {\
-            display: none;\
         }\
         .viloja-device-row-selected {\
             background-color: alpha(@accent_bg_color, 0.18);\
