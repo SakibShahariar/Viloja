@@ -158,6 +158,42 @@ mod operation_queue_tests {
         assert!(queue.enqueue(id.clone(), 2));
         assert_eq!(queue.pop(&id), Some(2));
     }
+
+    #[test]
+    fn enqueue_during_worker_drain_keeps_the_existing_worker_active() {
+        let id = backend("test");
+        let mut queue = BackendOperationQueue::default();
+
+        assert!(queue.enqueue(id.clone(), "send"));
+        assert_eq!(queue.pop(&id), Some("send"));
+
+        // A GLib worker may enqueue more work after its last pop but before it
+        // performs the empty-queue transition. That must not start a second
+        // worker or let the first worker mark the backend idle.
+        assert!(!queue.enqueue(id.clone(), "cancel"));
+        assert!(!queue.finish_if_empty(&id));
+        assert!(queue.is_active(&id));
+        assert_eq!(queue.pop(&id), Some("cancel"));
+        assert!(queue.finish_if_empty(&id));
+        assert!(!queue.is_active(&id));
+    }
+
+    #[test]
+    fn empty_pop_does_not_implicitly_release_worker_ownership() {
+        let id = backend("test");
+        let mut queue = BackendOperationQueue::default();
+
+        assert!(queue.enqueue(id.clone(), "send"));
+        assert_eq!(queue.pop(&id), Some("send"));
+        assert_eq!(queue.pop(&id), None);
+
+        // The worker explicitly owns the idle transition; pop alone must not
+        // clear the active marker and permit a concurrent worker to start.
+        assert!(queue.is_active(&id));
+        assert!(!queue.enqueue(id.clone(), "accept"));
+        assert_eq!(queue.pop(&id), Some("accept"));
+        assert!(queue.finish_if_empty(&id));
+    }
 }
 
 pub(super) type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
