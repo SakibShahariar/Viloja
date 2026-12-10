@@ -1251,11 +1251,9 @@ fn build_ui(app: &adw::Application) {
     *decision_callback.borrow_mut() = Some(Box::new({
         let backends = backends.clone();
         let status = incoming_status.clone();
-        let queued: Rc<RefCell<HashMap<backend::BackendId, VecDeque<(backend::TransferId, backend::IncomingDecision)>>>> =
-            Rc::new(RefCell::new(HashMap::new()));
-        let active: Rc<RefCell<HashSet<backend::BackendId>>> =
-            Rc::new(RefCell::new(HashSet::new()));
-        let in_flight: Rc<RefCell<HashMap<backend::BackendId, HashSet<backend::TransferId>>>> =
+        let queued: Rc<RefCell<BackendOperationQueue<(backend::TransferId, backend::IncomingDecision)>>> =
+            Rc::new(RefCell::new(BackendOperationQueue::default()));
+        let reservations: Rc<RefCell<HashMap<backend::BackendId, HashSet<backend::TransferId>>>> =
             Rc::new(RefCell::new(HashMap::new()));
         move |backend_id, transfer_id, decision| {
             let index = backends.borrow().iter().position(|slot| {
@@ -1267,31 +1265,36 @@ fn build_ui(app: &adw::Application) {
                 return;
             };
 
-            let already_running = in_flight
-                .borrow()
-                .get(&backend_id)
-                .is_some_and(|ids| ids.contains(&transfer_id));
-            let mut queue = queued.borrow_mut();
-            let requests = queue.entry(backend_id.clone()).or_default();
-            // A request can only have one pending decision. Keep the first click
-            // while its operation is queued or running; never submit Accept and
-            // Reject concurrently for the same transfer.
-            if already_running || requests.iter().any(|(id, _)| id == &transfer_id) {
+            // Reserve at enqueue time, not when the operation starts. This
+            // prevents a second click from queuing a contradictory decision.
+            if !reservations
+                .borrow_mut()
+                .entry(backend_id.clone())
+                .or_default()
+                .insert(transfer_id.clone())
+            {
                 status.set_subtitle("That request decision is already being submitted.");
                 return;
             }
-            requests.push_back((transfer_id, decision));
-            drop(queue);
 
-            if !active.borrow_mut().insert(backend_id.clone()) {
+            let start_worker = queued.borrow_mut().enqueue(
+                backend_id.clone(),
+                (transfer_id.clone(), decision),
+            );
+            if !start_worker {
                 status.set_subtitle("Decision queued…");
                 return;
             }
 
             let adapter = backends.borrow_mut()[index].take();
             let Some(mut adapter) = adapter else {
-                active.borrow_mut().remove(&backend_id);
-                queued.borrow_mut().remove(&backend_id);
+                while let Some((pending_id, _)) = queued.borrow_mut().pop(&backend_id) {
+                    if let Some(ids) = reservations.borrow_mut().get_mut(&backend_id) {
+                        ids.remove(&pending_id);
+                    }
+                }
+                queued.borrow_mut().finish_if_empty(&backend_id);
+                reservations.borrow_mut().remove(&backend_id);
                 status.set_subtitle("The backend is busy with another operation. Try again shortly.");
                 return;
             };
@@ -1300,33 +1303,29 @@ fn build_ui(app: &adw::Application) {
             let backends = backends.clone();
             let status = status.clone();
             let queued = queued.clone();
-            let active = active.clone();
-            let in_flight = in_flight.clone();
+            let reservations = reservations.clone();
             glib::MainContext::default().spawn_local(async move {
                 loop {
-                    let next = queued
-                        .borrow_mut()
-                        .get_mut(&backend_id)
-                        .and_then(VecDeque::pop_front);
+                    let next = queued.borrow_mut().pop(&backend_id);
                     let Some((transfer_id, decision)) = next else {
-                        queued.borrow_mut().remove(&backend_id);
+                        queued.borrow_mut().finish_if_empty(&backend_id);
                         backends.borrow_mut()[index] = Some(adapter);
-                        active.borrow_mut().remove(&backend_id);
-                        in_flight.borrow_mut().remove(&backend_id);
                         break;
                     };
 
-                    in_flight
-                        .borrow_mut()
-                        .entry(backend_id.clone())
-                        .or_default()
-                        .insert(transfer_id.clone());
                     let result = adapter.decide_incoming(&transfer_id, decision).await;
-                    in_flight
-                        .borrow_mut()
-                        .entry(backend_id.clone())
-                        .or_default()
-                        .remove(&transfer_id);
+                    let remove_backend_reservation = {
+                        let mut all = reservations.borrow_mut();
+                        if let Some(ids) = all.get_mut(&backend_id) {
+                            ids.remove(&transfer_id);
+                            ids.is_empty()
+                        } else {
+                            false
+                        }
+                    };
+                    if remove_backend_reservation {
+                        reservations.borrow_mut().remove(&backend_id);
+                    }
                     match result {
                         Ok(()) => status.set_subtitle("Decision submitted."),
                         Err(error) => status.set_subtitle(&error.user_message()),
