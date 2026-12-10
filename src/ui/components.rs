@@ -71,6 +71,95 @@ pub(super) struct DeviceSelection {
 /// Lifecycle operations take an adapter out of its slot before awaiting, so a
 /// `RefCell` borrow is never held across an `.await` point and a refresh cannot
 /// panic while a previous discovery is still pending.
+/// FIFO of operations waiting for a backend adapter. The active set is
+/// separate from the pending queues so an empty queue can transition to idle
+/// without leaving a stale worker marker behind.
+#[derive(Default)]
+pub(super) struct BackendOperationQueue<T> {
+    pending: HashMap<backend::BackendId, std::collections::VecDeque<T>>,
+    active: std::collections::HashSet<backend::BackendId>,
+}
+
+impl<T> BackendOperationQueue<T> {
+    /// Add work and return true only when the caller must start the worker.
+    pub(super) fn enqueue(&mut self, backend_id: backend::BackendId, operation: T) -> bool {
+        self.pending.entry(backend_id.clone()).or_default().push_back(operation);
+        self.active.insert(backend_id)
+    }
+
+    pub(super) fn pop(&mut self, backend_id: &backend::BackendId) -> Option<T> {
+        self.pending.get_mut(backend_id).and_then(|queue| queue.pop_front())
+    }
+
+    /// Remove the worker marker only after observing an empty queue.
+    pub(super) fn finish_if_empty(&mut self, backend_id: &backend::BackendId) -> bool {
+        if self.pending.get(backend_id).is_some_and(|queue| !queue.is_empty()) {
+            return false;
+        }
+        self.pending.remove(backend_id);
+        self.active.remove(backend_id);
+        true
+    }
+
+    pub(super) fn is_active(&self, backend_id: &backend::BackendId) -> bool {
+        self.active.contains(backend_id)
+    }
+}
+
+#[cfg(test)]
+mod operation_queue_tests {
+    use super::*;
+
+    fn backend(name: &str) -> backend::BackendId {
+        backend::BackendId(name.to_string())
+    }
+
+    #[test]
+    fn operations_are_fifo_and_only_first_enqueue_starts_worker() {
+        let id = backend("test");
+        let mut queue = BackendOperationQueue::default();
+
+        assert!(queue.enqueue(id.clone(), "send"));
+        assert!(!queue.enqueue(id.clone(), "cancel"));
+        assert!(!queue.enqueue(id.clone(), "accept"));
+
+        assert_eq!(queue.pop(&id), Some("send"));
+        assert_eq!(queue.pop(&id), Some("cancel"));
+        assert_eq!(queue.pop(&id), Some("accept"));
+        assert_eq!(queue.pop(&id), None);
+        assert!(queue.finish_if_empty(&id));
+        assert!(!queue.is_active(&id));
+    }
+
+    #[test]
+    fn independent_backends_can_run_independently() {
+        let first = backend("first");
+        let second = backend("second");
+        let mut queue = BackendOperationQueue::default();
+
+        assert!(queue.enqueue(first.clone(), 1));
+        assert!(queue.enqueue(second.clone(), 2));
+        assert!(queue.is_active(&first));
+        assert!(queue.is_active(&second));
+        assert_eq!(queue.pop(&first), Some(1));
+        assert_eq!(queue.pop(&second), Some(2));
+        assert!(queue.finish_if_empty(&first));
+        assert!(queue.is_active(&second));
+    }
+
+    #[test]
+    fn finishing_after_empty_queue_allows_a_new_worker() {
+        let id = backend("test");
+        let mut queue = BackendOperationQueue::default();
+
+        assert!(queue.enqueue(id.clone(), 1));
+        assert_eq!(queue.pop(&id), Some(1));
+        assert!(queue.finish_if_empty(&id));
+        assert!(queue.enqueue(id.clone(), 2));
+        assert_eq!(queue.pop(&id), Some(2));
+    }
+}
+
 pub(super) type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
 pub(super) type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
 pub(super) type RetryRequests =
