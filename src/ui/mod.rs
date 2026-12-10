@@ -487,9 +487,7 @@ fn build_ui(app: &adw::Application) {
                 }
                 backend::BackendEvent::IncomingTransfer(request) => {
                     let mut requests = incoming_for_events.borrow_mut();
-                    let is_new = !requests.iter().any(|existing| existing.id == request.id);
-                    requests.retain(|existing| existing.id != request.id);
-                    requests.push(request.clone());
+                    let is_new = upsert_incoming_request(&mut requests, request.clone());
                     let count = requests.len();
                     let file_count = request.file_names.len();
                     incoming_banner_label_for_events.set_label(&format!(
@@ -1297,6 +1295,26 @@ mod tests {
             backend: backend::BackendId("valent".into()),
             device: backend::DeviceId("device-Phone".into()),
         }
+    }
+
+    #[test]
+    fn duplicate_incoming_events_refresh_metadata_without_reordering_the_queue() {
+        let device = backend_device("Phone");
+        let make_request = |id: &str, file: &str| backend::IncomingTransfer {
+            id: backend::TransferId(id.into()),
+            device: device.clone(),
+            file_names: vec![file.into()],
+            total_bytes: Some(10),
+        };
+        let mut queue = Vec::new();
+        assert!(upsert_incoming_request(&mut queue, make_request("first", "a.jpg")));
+        assert!(upsert_incoming_request(&mut queue, make_request("second", "b.jpg")));
+        assert!(!upsert_incoming_request(&mut queue, make_request("first", "updated.jpg")));
+        assert_eq!(
+            queue.iter().map(|request| request.id.0.as_str()).collect::<Vec<_>>(),
+            vec!["first", "second"]
+        );
+        assert_eq!(queue[0].file_names, vec!["updated.jpg"]);
     }
 
     #[test]
