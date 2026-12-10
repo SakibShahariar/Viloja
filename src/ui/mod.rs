@@ -817,6 +817,78 @@ fn build_ui(app: &adw::Application) {
     compact_content.add_setter(&content, "spacing", Some(&16i32.to_value()));
     window.add_breakpoint(compact_content);
 
+    // Keep file selection in one path so the native chooser and GTK drop
+    // target append files identically, preserve existing selections, and refresh
+    // the same composer state.
+    let add_selected_paths: Rc<dyn Fn(Vec<PathBuf>)> = {
+        let files = selected_files.clone();
+        let group = file_group.clone();
+        let rows = file_rows.clone();
+        let remove_callback = remove_file_callback.clone();
+        let status = send_selection_status.clone();
+        let button = send_button.clone();
+        let device = selected_device.clone();
+        let device_available = selected_device_available.clone();
+        let result = send_result_status.clone();
+        let destinations = send_device_group.clone();
+        let destination_rows = send_device_rows.clone();
+        let devices = known_devices.clone();
+        let registry = backend_registry.clone();
+        let transfers = recent_transfers.clone();
+        let send_cb = send_callback.clone();
+        Rc::new(move |paths| {
+            let mut combined = files.borrow().clone();
+            for path in paths {
+                if path.is_file() && !combined.contains(&path) {
+                    combined.push(path);
+                }
+            }
+            let count = combined.len();
+            *files.borrow_mut() = combined.clone();
+            render_selected_files(&group, &rows, &combined, &remove_callback);
+            destinations.set_sensitive(count > 0);
+            render_send_devices(
+                &destinations,
+                &destination_rows,
+                &devices.borrow(),
+                &registry.borrow(),
+                &files,
+                &transfers.borrow(),
+                &send_cb,
+            );
+            button.set_sensitive(send_is_ready(&device, &files, device_available.get()));
+            result.set_subtitle("No transfer requested.");
+            status.set_label(&if count == 0 {
+                "No usable local files were selected.".to_string()
+            } else {
+                selected_files_summary(&combined)
+            });
+        })
+    };
+
+    // GTK receives file-manager drops as a GdkFileList. Only local regular
+    // files are accepted; remote URIs and folders are ignored.
+    file_group.set_tooltip_text(Some("Drop files here to add them"));
+    file_group.add_css_class("viloja-file-drop-target");
+    let file_drop_target = gtk::DropTarget::new(
+        gtk::gdk::FileList::static_type(),
+        gtk::gdk::DragAction::COPY,
+    );
+    let add_dropped_paths = add_selected_paths.clone();
+    file_drop_target.connect_drop(move |_, value, _, _| {
+        let Ok(file_list) = value.get::<gtk::gdk::FileList>() else {
+            return false;
+        };
+        let paths = file_list
+            .files()
+            .into_iter()
+            .filter_map(|file| file.path())
+            .collect();
+        add_dropped_paths(paths);
+        true
+    });
+    file_group.add_controller(file_drop_target);
+
     let chooser_window = window.clone();
     let status_label = send_selection_status.clone();
     let files_for_chooser = selected_files.clone();
@@ -833,6 +905,7 @@ fn build_ui(app: &adw::Application) {
     let devices_for_chooser = known_devices.clone();
     let registry_for_chooser = backend_registry.clone();
     let transfers_for_chooser = recent_transfers.clone();
+    let add_paths_for_chooser = add_selected_paths.clone();
     choose_button.connect_clicked(move |_| {
         let chooser = gtk::FileChooserNative::new(
             Some("Choose files to send"),
@@ -843,21 +916,7 @@ fn build_ui(app: &adw::Application) {
         );
         chooser.set_select_multiple(true);
 
-        let status = status_label.clone();
-        let files = files_for_chooser.clone();
-        let device = device_for_chooser.clone();
-        let device_available = device_available_for_chooser.clone();
-        let button = button_for_chooser.clone();
-        let result = result_for_chooser.clone();
-        let group = file_group_for_chooser.clone();
-        let rows = file_rows_for_chooser.clone();
-        let remove_callback = remove_callback_for_chooser.clone();
-        let send_devices = send_devices_for_chooser.clone();
-        let send_rows = send_rows_for_chooser.clone();
-        let send_cb = send_cb_for_chooser.clone();
-        let devices = devices_for_chooser.clone();
-        let registry = registry_for_chooser.clone();
-        let transfers = transfers_for_chooser.clone();
+        let add_paths = add_paths_for_chooser.clone();
         chooser.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
                 let model = dialog.files();
@@ -866,32 +925,7 @@ fn build_ui(app: &adw::Application) {
                     .filter_map(|item| item.downcast::<gio::File>().ok())
                     .filter_map(|file| file.path())
                     .collect();
-                let mut combined = files.borrow().clone();
-                for path in selected {
-                    if !combined.contains(&path) {
-                        combined.push(path);
-                    }
-                }
-                let count = combined.len();
-                *files.borrow_mut() = combined.clone();
-                render_selected_files(&group, &rows, &combined, &remove_callback);
-                send_devices.set_sensitive(count > 0);
-                render_send_devices(
-                    &send_devices,
-                    &send_rows,
-                    &devices.borrow(),
-                    &registry.borrow(),
-                    &files,
-                    &transfers.borrow(),
-                    &send_cb,
-                );
-                button.set_sensitive(send_is_ready(&device, &files, device_available.get()));
-                result.set_subtitle("No transfer requested.");
-                status.set_label(&if count == 0 {
-                    "No usable local files were selected.".to_string()
-                } else {
-                    selected_files_summary(&combined)
-                });
+                add_paths(selected);
             }
             dialog.destroy();
         });
