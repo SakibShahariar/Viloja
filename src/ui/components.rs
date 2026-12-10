@@ -82,8 +82,12 @@ pub(super) fn clear_selected_device(selected: &SelectedDevice) -> bool {
 /// The Send action requires both a destination and at least one selected file.
 /// Check this whenever either input changes; relying on only one change signal
 /// leaves the button disabled in the common "device first, files second" flow.
-pub(super) fn send_is_ready(selected: &SelectedDevice, files: &Rc<RefCell<Vec<PathBuf>>>) -> bool {
-    selected.borrow().is_some() && !files.borrow().is_empty()
+pub(super) fn send_is_ready(
+    selected: &SelectedDevice,
+    files: &Rc<RefCell<Vec<PathBuf>>>,
+    destination_available: bool,
+) -> bool {
+    destination_available && selected.borrow().is_some() && !files.borrow().is_empty()
 }
 
 pub(super) fn make_action_row(title: &str) -> adw::ActionRow {
