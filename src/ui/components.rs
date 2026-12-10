@@ -29,6 +29,9 @@ pub(super) fn install_styles() {
             padding-top: 3px;\
             padding-bottom: 3px;\
         }\
+        .viloja-hide-help .viloja-help-text {\
+            display: none;\
+        }\
         .viloja-device-row-selected {\
             background-color: alpha(@accent_bg_color, 0.18);\
             outline: 2px solid alpha(@accent_color, 0.75);\
