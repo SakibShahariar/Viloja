@@ -158,7 +158,6 @@ fn build_ui(app: &adw::Application) {
     let discovery_header = nearby_page.header.clone();
     let discovery_header_spacer = nearby_page.header_spacer.clone();
 
-    let stack_for_nearby = stack.clone();
     let selected_for_nearby = selected_device.clone();
     let status_for_nearby = selection_status.clone();
     let devices_for_nearby = known_devices.clone();
@@ -167,7 +166,6 @@ fn build_ui(app: &adw::Application) {
         if let Some(device) = devices_for_nearby.borrow().get(&choice.device) {
             status_for_nearby.set_subtitle(&format!("Selected destination: {}", device.name));
         }
-        stack_for_nearby.set_visible_child_name("share");
     }));
 
     let backends_for_refresh = backends.clone();
@@ -470,12 +468,7 @@ fn build_ui(app: &adw::Application) {
         glib::Propagation::Proceed
     });
 
-    stack.add_titled_with_icon(
-        &nearby,
-        Some("nearby"),
-        "Nearby",
-        "network-workgroup-symbolic",
-    );
+    // Home combines nearby discovery and the share composer in one workspace.
 
     // Send files - transfer workspace, not a settings form
     let send = gtk::ScrolledWindow::builder()
@@ -494,13 +487,11 @@ fn build_ui(app: &adw::Application) {
         .spacing(20)
         .build();
 
-    content.append(&page_heading(
-        "Share files",
-        "Choose what to send and confirm the nearby destination.",
-    ));
-    let back_button = gtk::Button::with_label("Back to Nearby");
-    back_button.set_halign(gtk::Align::Start);
-    content.append(&back_button);
+    content.append(&gtk::Label::builder()
+        .label("Files to send")
+        .css_classes(["title-3"])
+        .xalign(0.0)
+        .build());
     content.append(
         &gtk::Label::builder()
             .label("Recipient")
@@ -509,7 +500,6 @@ fn build_ui(app: &adw::Application) {
             .build(),
     );
     content.append(&selection_status);
-    content.append(&send_device_group);
 
     let choose_button = gtk::Button::builder()
         .css_classes(["suggested-action"])
@@ -576,19 +566,37 @@ fn build_ui(app: &adw::Application) {
     transfer_card.append(&send_button);
     transfer_card.append(&transfer_status);
     content.append(&transfer_card);
-    content.append(&recent_group);
 
-    clamp.set_child(Some(&content));
-    send.set_child(Some(&clamp));
-    stack.add_named(&send, Some("share"));
-    let stack_for_back = stack.clone();
-    back_button.connect_clicked(move |_| {
-        stack_for_back.set_visible_child_name("nearby");
-    });
-    let stack_for_share_action = stack.clone();
-    share_action.connect_clicked(move |_| {
-        stack_for_share_action.set_visible_child_name("share");
-    });
+    // Merge discovery and the composer into one scrolling Home workspace.
+    nearby_content.unparent();
+    content.unparent();
+    let home = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let home_clamp = adw::Clamp::builder()
+        .maximum_size(980)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_top(24)
+        .margin_bottom(32)
+        .build();
+    let home_content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(28)
+        .build();
+    home_content.append(&nearby_content);
+    home_content.append(&content);
+    home_clamp.set_child(Some(&home_content));
+    home.set_child(Some(&home_clamp));
+    stack.add_titled_with_icon(
+        &home,
+        Some("home"),
+        "Home",
+        "document-send-symbolic",
+    );
+    let choose_for_header = choose_button.clone();
+    share_action.connect_clicked(move |_| choose_for_header.emit_clicked());
 
     // Transfer state is prepared here; page layout is owned by its module.
     render_transfer_activity(
@@ -606,18 +614,8 @@ fn build_ui(app: &adw::Application) {
     let transfers = pages::transfers::build(&incoming_group, &transfer_activity_group);
     stack.add_titled_with_icon(
         &transfers,
-        Some("transfers"),
-        "Transfers",
-        "document-open-recent-symbolic",
-    );
-
-    // History is composed independently so its state and future persistence
-    // work can evolve without growing the application wiring module.
-    let history = pages::history::build(&stack);
-    stack.add_titled_with_icon(
-        &history,
-        Some("history"),
-        "History",
+        Some("activity"),
+        "Activity",
         "document-open-recent-symbolic",
     );
 
@@ -635,7 +633,7 @@ fn build_ui(app: &adw::Application) {
         "Settings",
         "emblem-system-symbolic",
     );
-    stack.set_visible_child_name("nearby");
+    stack.set_visible_child_name("home");
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&stack));
@@ -652,7 +650,7 @@ fn build_ui(app: &adw::Application) {
     window.set_content(Some(&toolbar));
 
     // Below this width the header switcher is replaced by a full-width bottom
-    // switcher, keeping all four destinations reachable without a sidebar
+    // switcher, keeping Home and Activity reachable without a sidebar
     // competing with the content area.
     window.set_width_request(360);
     window.set_height_request(480);
