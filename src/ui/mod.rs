@@ -6,7 +6,7 @@ use crate::{backend, backends, diagnostics};
 use adw::prelude::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
