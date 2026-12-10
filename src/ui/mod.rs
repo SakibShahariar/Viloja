@@ -6,7 +6,7 @@ use crate::{backend, backends, diagnostics};
 use adw::prelude::*;
 use diagnostics::{DiagnosticEvent, DiagnosticLevel};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1246,6 +1246,10 @@ fn build_ui(app: &adw::Application) {
     *decision_callback.borrow_mut() = Some(Box::new({
         let backends = backends.clone();
         let status = incoming_status.clone();
+        let queued: Rc<RefCell<HashMap<backend::BackendId, VecDeque<(backend::TransferId, backend::IncomingDecision)>>>> =
+            Rc::new(RefCell::new(HashMap::new()));
+        let active: Rc<RefCell<HashSet<backend::BackendId>>> =
+            Rc::new(RefCell::new(HashSet::new()));
         move |backend_id, transfer_id, decision| {
             let index = backends.borrow().iter().position(|slot| {
                 slot.as_ref()
@@ -1255,20 +1259,55 @@ fn build_ui(app: &adw::Application) {
                 status.set_subtitle("The backend for this request is not available.");
                 return;
             };
+
+            let mut queue = queued.borrow_mut();
+            let requests = queue.entry(backend_id.clone()).or_default();
+            // A request can only have one pending decision. Keep the first click
+            // while its operation is queued or running; never submit Accept and
+            // Reject concurrently for the same transfer.
+            if requests.iter().any(|(id, _)| id == &transfer_id) {
+                status.set_subtitle("That request decision is already being submitted.");
+                return;
+            }
+            requests.push_back((transfer_id, decision));
+            drop(queue);
+
+            if !active.borrow_mut().insert(backend_id.clone()) {
+                status.set_subtitle("Decision queued…");
+                return;
+            }
+
             let adapter = backends.borrow_mut()[index].take();
             let Some(mut adapter) = adapter else {
-                status.set_subtitle("The backend for this request is not available.");
+                active.borrow_mut().remove(&backend_id);
+                queued.borrow_mut().remove(&backend_id);
+                status.set_subtitle("The backend is busy with another operation. Try again shortly.");
                 return;
             };
+
             status.set_subtitle("Submitting your decision…");
             let backends = backends.clone();
             let status = status.clone();
+            let queued = queued.clone();
+            let active = active.clone();
             glib::MainContext::default().spawn_local(async move {
-                let result = adapter.decide_incoming(&transfer_id, decision).await;
-                backends.borrow_mut()[index] = Some(adapter);
-                match result {
-                    Ok(()) => status.set_subtitle("Decision submitted."),
-                    Err(error) => status.set_subtitle(error.user_message()),
+                loop {
+                    let next = queued
+                        .borrow_mut()
+                        .get_mut(&backend_id)
+                        .and_then(VecDeque::pop_front);
+                    let Some((transfer_id, decision)) = next else {
+                        queued.borrow_mut().remove(&backend_id);
+                        backends.borrow_mut()[index] = Some(adapter);
+                        active.borrow_mut().remove(&backend_id);
+                        break;
+                    };
+
+                    let result = adapter.decide_incoming(&transfer_id, decision).await;
+                    match result {
+                        Ok(()) => status.set_subtitle("Decision submitted."),
+                        Err(error) => status.set_subtitle(&error.user_message()),
+                    }
                 }
             });
         }
