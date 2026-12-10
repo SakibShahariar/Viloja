@@ -4,12 +4,10 @@ use adw::prelude::*;
 
 /// Widgets whose state is updated by discovery events in the application layer.
 pub(in crate::ui) struct NearbyPage {
-    pub(in crate::ui) page: gtk::ScrolledWindow,
     pub(in crate::ui) discovery_status: gtk::Label,
     pub(in crate::ui) discovery_spinner: gtk::Spinner,
     pub(in crate::ui) refresh_button: gtk::Button,
     pub(in crate::ui) empty_state: adw::StatusPage,
-    pub(in crate::ui) clamp: adw::Clamp,
     pub(in crate::ui) content: gtk::Box,
     pub(in crate::ui) header: gtk::Box,
     pub(in crate::ui) header_spacer: gtk::Box,
@@ -27,17 +25,6 @@ pub(in crate::ui) fn build(
     backend_registry: &std::rc::Rc<std::cell::RefCell<backend::BackendRegistry>>,
     nearby_click: &std::rc::Rc<std::cell::RefCell<Option<Box<dyn Fn(DeviceSelection)>>>>,
 ) -> NearbyPage {
-    let page = gtk::ScrolledWindow::builder()
-        .vexpand(true)
-        .hexpand(true)
-        .build();
-    let clamp = adw::Clamp::builder()
-        .maximum_size(980)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(24)
-        .margin_bottom(32)
-        .build();
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(20)
@@ -103,8 +90,6 @@ pub(in crate::ui) fn build(
         .build();
     content.append(&empty_state);
     content.append(device_flow);
-    clamp.set_child(Some(&content));
-    page.set_child(Some(&clamp));
 
     render_nearby_devices(
         device_flow,
@@ -116,12 +101,10 @@ pub(in crate::ui) fn build(
     );
 
     NearbyPage {
-        page,
         discovery_status,
         discovery_spinner,
         refresh_button,
         empty_state,
-        clamp,
         content,
         header,
         header_spacer,
