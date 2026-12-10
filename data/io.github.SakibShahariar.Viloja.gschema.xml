@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.SakibShahariar.Viloja" path="/io/github/SakibShahariar/Viloja/" gettext-domain="io.github.SakibShahariar.Viloja">
+    <key name="download-folder" type="s">
+      <default>""</default>
+      <summary>Folder for received files</summary>
+      <description>Empty means the default Downloads/Viloja folder. Changing this restarts sharing backends.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -16,6 +16,7 @@ use std::time::Duration;
 static NEXT_SUBMISSION_FAILURE_ID: AtomicU64 = AtomicU64::new(1);
 
 fn build_ui(app: &adw::Application) {
+    let _ = backends::initialize_download_directory_from_settings();
     install_styles();
     let window = adw::ApplicationWindow::builder()
         .application(app)

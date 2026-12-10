@@ -41,6 +41,7 @@ install -Dpm 0755 target/release/viloja %{buildroot}%{_bindir}/viloja
 install -Dpm 0644 data/viloja.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.SakibShahariar.Viloja.svg
 install -Dpm 0644 data/io.github.SakibShahariar.Viloja.desktop %{buildroot}%{_datadir}/applications/io.github.SakibShahariar.Viloja.desktop
 install -Dpm 0644 data/io.github.SakibShahariar.Viloja.metainfo.xml %{buildroot}%{_datadir}/metainfo/io.github.SakibShahariar.Viloja.metainfo.xml
+install -Dpm 0644 data/io.github.SakibShahariar.Viloja.gschema.xml %{buildroot}%{_datadir}/glib-2.0/schemas/io.github.SakibShahariar.Viloja.gschema.xml
 
 %files
 %license LICENSE
@@ -49,6 +50,7 @@ install -Dpm 0644 data/io.github.SakibShahariar.Viloja.metainfo.xml %{buildroot}
 %{_datadir}/applications/io.github.SakibShahariar.Viloja.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.SakibShahariar.Viloja.svg
 %{_datadir}/metainfo/io.github.SakibShahariar.Viloja.metainfo.xml
+%{_datadir}/glib-2.0/schemas/io.github.SakibShahariar.Viloja.gschema.xml
 
 %changelog
 * Sun Nov 29 2026 Sakib Shahariar <sakib209870@gmail.com> - 0.1.0-1

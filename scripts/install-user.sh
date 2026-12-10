@@ -43,6 +43,13 @@ metainfo_dir="$destdir$prefix/share/metainfo"
 install -Dm644 "$repo_root/data/$desktop_id.metainfo.xml" \
   "$metainfo_dir/$desktop_id.metainfo.xml"
 
+gschema_dir="$destdir$prefix/share/glib-2.0/schemas"
+install -Dm644 "$repo_root/data/$desktop_id.gschema.xml" \
+  "$gschema_dir/$desktop_id.gschema.xml"
+if [[ -z "$destdir" ]] && command -v glib-compile-schemas >/dev/null 2>&1; then
+  glib-compile-schemas "$prefix/share/glib-2.0/schemas" >/dev/null 2>&1 || true
+fi
+
 if [[ -z "$destdir" ]]; then
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$prefix/share/applications" >/dev/null 2>&1 || true

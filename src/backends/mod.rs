@@ -7,7 +7,9 @@
 mod quickshare;
 mod valent;
 
-pub(crate) use quickshare::{download_directory, set_download_directory};
+pub(crate) use quickshare::{
+    download_directory, initialize_download_directory_from_settings, set_download_directory,
+};
 
 use crate::backend::SharingBackend;
 

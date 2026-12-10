@@ -6,6 +6,7 @@
 //! Inbound reception and cancellation stay unsupported until the UI has an
 //! approval flow and the library's partial-file bug is fixed upstream.
 
+use gio::prelude::SettingsExt;
 use std::collections::{HashMap, VecDeque};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -256,6 +257,10 @@ fn download_directory_for_home(home: Option<PathBuf>) -> PathBuf {
 
 static DOWNLOAD_DIR: std::sync::OnceLock<Mutex<PathBuf>> = std::sync::OnceLock::new();
 
+pub(crate) fn default_download_directory() -> PathBuf {
+    download_directory_for_home(std::env::var_os("HOME").map(PathBuf::from))
+}
+
 pub(crate) fn download_directory() -> PathBuf {
     DOWNLOAD_DIR
         .get()
@@ -264,11 +269,40 @@ pub(crate) fn download_directory() -> PathBuf {
                 .expect("download directory lock poisoned")
                 .clone()
         })
-        .unwrap_or_else(|| download_directory_for_home(std::env::var_os("HOME").map(PathBuf::from)))
+        .unwrap_or_else(default_download_directory)
 }
 
-/// Set the inbound download folder for the Quick Share adapter. The adapter
-/// must be restarted for the new path to take effect.
+/// Load the persisted download folder at startup. Empty or invalid stored
+/// values fall back to the default without failing application startup.
+pub(crate) fn initialize_download_directory_from_settings() -> Result<(), std::io::Error> {
+    let settings = gio::Settings::new("io.github.SakibShahariar.Viloja");
+    let stored = settings.string("download-folder");
+    let stored = stored.trim();
+    if stored.is_empty() {
+        return Ok(());
+    }
+    let path = PathBuf::from(stored);
+    match set_download_directory(path) {
+        Ok(()) => Ok(()),
+        Err(_) => Ok(()),
+    }
+}
+
+pub(crate) fn persist_download_directory(path: &Path) -> Result<(), std::io::Error> {
+    let settings = gio::Settings::new("io.github.SakibShahariar.Viloja");
+    let value = path.to_string_lossy();
+    if settings.set_string("download-folder", &value).is_ok() {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "could not persist download folder",
+        ))
+    }
+}
+
+/// Set and persist the inbound download folder for the Quick Share adapter.
+/// The adapter must be restarted for the new path to take effect.
 pub(crate) fn set_download_directory(path: PathBuf) -> Result<(), std::io::Error> {
     let path = if path.is_absolute() {
         path
@@ -281,7 +315,10 @@ pub(crate) fn set_download_directory(path: PathBuf) -> Result<(), std::io::Error
             std::env::var_os("HOME").map(PathBuf::from),
         ))
     });
-    *slot.lock().expect("download directory lock poisoned") = path;
+    *slot.lock().expect("download directory lock poisoned") = path.clone();
+    // Persist best-effort here; the Settings caller surfaces persistence errors
+    // through its own explicit persist call before restarting backends.
+    let _ = persist_download_directory(&path);
     Ok(())
 }
 

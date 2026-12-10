@@ -22,6 +22,7 @@ jobs:
           sudo apt-get install --yes desktop-file-utils appstream rpm
           desktop-file-validate data/io.github.SakibShahariar.Viloja.desktop
           appstreamcli validate --no-net data/io.github.SakibShahariar.Viloja.metainfo.xml
+          glib-compile-schemas --strict --dry-run data
           rpmspec -P packaging/viloja.spec >/dev/null
       - name: Audit dependencies, licenses, and advisories
         uses: EmbarkStudios/cargo-deny-action@v2.1.1
