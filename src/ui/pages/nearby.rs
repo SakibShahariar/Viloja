@@ -79,8 +79,8 @@ pub(in crate::ui) fn build(
         .spacing(12)
         .build();
     header.append(&page_heading(
-        "Share with nearby devices",
-        "Select a device to prepare a transfer. Nothing is sent until you confirm.",
+        "Send to a nearby device",
+        "Pick a device, then add what you want to send.",
     ));
     let header_spacer = gtk::Box::builder().hexpand(true).build();
     header.append(&header_spacer);
