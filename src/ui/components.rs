@@ -430,8 +430,7 @@ pub(super) fn render_incoming_requests(
         let callback_accept = callback.clone();
         let id_for_accept = transfer_id.clone();
         let backend_for_accept = backend_id.clone();
-        accept.connect_clicked(move |button| {
-            button.set_sensitive(false);
+        accept.connect_clicked(move |_| {
             if let Some(decide) = callback_accept.borrow().as_ref() {
                 decide(
                     backend_for_accept.clone(),
@@ -443,8 +442,7 @@ pub(super) fn render_incoming_requests(
         let callback_reject = callback.clone();
         let id_for_reject = transfer_id.clone();
         let backend_for_reject = backend_id.clone();
-        reject.connect_clicked(move |button| {
-            button.set_sensitive(false);
+        reject.connect_clicked(move |_| {
             if let Some(decide) = callback_reject.borrow().as_ref() {
                 decide(
                     backend_for_reject.clone(),
