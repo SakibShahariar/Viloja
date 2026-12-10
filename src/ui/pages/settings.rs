@@ -20,6 +20,7 @@ pub(in crate::ui) fn build(
     let show_help = preferences.boolean("show-help-text");
     if !show_help {
         settings.set_description(None);
+        window.add_css_class("viloja-hide-help");
     }
 
     let appearance_group = adw::PreferencesGroup::builder()
@@ -34,6 +35,7 @@ pub(in crate::ui) fn build(
 
     let settings_for_help = preferences.clone();
     let page_for_help = settings.clone();
+    let window_for_help = window.clone();
     help_text_row.connect_active_notify(move |row| {
         let active = row.is_active();
         if settings_for_help.set_boolean("show-help-text", active).is_err() {
@@ -41,10 +43,12 @@ pub(in crate::ui) fn build(
             return;
         }
         if active {
+            window_for_help.remove_css_class("viloja-hide-help");
             page_for_help.set_description(Some(
                 "Manage received files, inspect sharing service support, and troubleshoot issues.",
             ));
         } else {
+            window_for_help.add_css_class("viloja-hide-help");
             page_for_help.set_description(None);
         }
     });
