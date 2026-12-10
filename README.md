@@ -9,8 +9,8 @@ Viloja aims to bring nearby-device file sharing and useful phone-to-desktop inte
 ## Current prototype
 
 - GNOME-native application being redesigned around two persistent destinations: Home and Activity, with Settings opened from the header menu.
-- Contextual Share workspace, opened from a nearby device or the global Share action, with a native multi-file chooser and explicit recipient confirmation.
-- Incoming Quick Share requests with sender/file details and explicit Accept/Reject actions.
+- One Home workspace for nearby-device discovery, recipient selection, and a native multi-file send composer. Files and recipients can be chosen in either order; sending always requires explicit confirmation.
+- Incoming Quick Share requests with sender/file details and explicit Accept/Reject actions. A global in-app attention banner and GNOME notification announce new requests without stealing focus; requests remain pending until an explicit decision.
 - Live Quick Share transfer progress and terminal states; Valent sends remain submitted-only.
 - Backend-specific capabilities and status are represented separately so unsupported operations are not presented as available.
 
