@@ -139,7 +139,7 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [ ] Add files while scanning and with zero discovered devices.
 - [ ] Select device before/after files.
 - [x] Selected recipient remains in application state during discovery refresh; Send is disabled until reachability is confirmed again.
-- [ ] Selected-row styling is restored after a discovery redraw.
+- [x] Selected-row styling is restored after a discovery redraw.
 - [ ] Offline/disappeared recipient disables Send without discarding files.
 - [ ] File removal, duplicates, large files, inaccessible/vanished files handled.
 - [ ] Send requires explicit action and valid recipient/files.
