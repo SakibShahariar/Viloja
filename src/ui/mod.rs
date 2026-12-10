@@ -66,6 +66,18 @@ fn build_ui(app: &adw::Application) {
     stack.set_vexpand(true);
     stack.set_hexpand(true);
 
+    // Notification activation returns the user to the pending-request list.
+    // The request remains in the queue until an explicit backend decision.
+    let show_incoming_action =
+        gio::SimpleAction::new("show-incoming", None);
+    let stack_for_notification = stack.clone();
+    let window_for_notification = window.clone();
+    show_incoming_action.connect_activate(move |_, _| {
+        stack_for_notification.set_visible_child_name("activity");
+        window_for_notification.present();
+    });
+    app.add_action(&show_incoming_action);
+
     // Incoming requests are global attention items. Keep the banner visible on
     // either destination without opening a dialog or stealing focus.
     let incoming_banner_label = gtk::Label::builder()
@@ -503,6 +515,7 @@ fn build_ui(app: &adw::Application) {
                             file_count,
                             if file_count == 1 { "" } else { "s" }
                         )));
+                        notification.set_default_action("app.show-incoming");
                         app_for_events.send_notification(
                             Some(&format!("incoming-{}", request.id.0)),
                             &notification,
