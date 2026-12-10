@@ -346,10 +346,6 @@ pub(super) fn render_incoming_requests(
             .label("Reject")
             .css_classes(["destructive-action"])
             .build();
-        let dismiss = gtk::Button::builder()
-            .label("Dismiss")
-            .css_classes(["flat"])
-            .build();
         let callback_accept = callback.clone();
         let id_for_accept = transfer_id.clone();
         let backend_for_accept = backend_id.clone();
@@ -374,25 +370,8 @@ pub(super) fn render_incoming_requests(
                 );
             }
         });
-        let requests_for_dismiss = requests.clone();
-        let group_for_dismiss = group.clone();
-        let rows_for_dismiss = rows.clone();
-        let callback_for_dismiss = callback.clone();
-        let id_for_dismiss = transfer_id.clone();
-        dismiss.connect_clicked(move |_| {
-            requests_for_dismiss
-                .borrow_mut()
-                .retain(|item| item.id != id_for_dismiss);
-            render_incoming_requests(
-                &group_for_dismiss,
-                &rows_for_dismiss,
-                &requests_for_dismiss,
-                &callback_for_dismiss,
-            );
-        });
         row.add_suffix(&accept);
         row.add_suffix(&reject);
-        row.add_suffix(&dismiss);
         add_row(group, rows, &row);
     }
 }
