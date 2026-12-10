@@ -65,7 +65,7 @@ The target application has **two persistent destinations**:
 
 **Incoming requests are global attention items.** They must be discoverable from either destination, queued safely, and require explicit Accept/Reject. Notifications and approval dialogs must respect GNOME focus behavior and actual backend capabilities.
 
-**Implementation status:** the current main branch still uses four persistent destinations (Nearby, Transfers, History, Settings) and a separate in-window Share route. The approved redesign replaces that structure with Home and Activity, moves Settings to a header-menu dialog, and combines device selection/file composition on Home. The seven visual mockups are references, not screenshots of the running app. See [the master implementation plan](REDESIGN_IMPLEMENTATION_PLAN.md) for complete flows, mockup inventory, acceptance checklist, and decision log.
+**Implementation status:** the current main branch now has two persistent destinations (Home and Activity). Nearby discovery and file composition share one Home workspace; Settings opens from the header menu in a separate Preferences window. Incoming requests are surfaced globally and reviewed in Activity. The remaining work includes a dedicated approval surface, safe multi-request queue/re-entry, a tested drop target, and visual/adaptive polish. The seven visual mockups are references, not screenshots of the running app. See [the master implementation plan](REDESIGN_IMPLEMENTATION_PLAN.md) for complete flows, mockup inventory, acceptance checklist, and decision log.
 
 ## Global shell
 
