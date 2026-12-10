@@ -123,8 +123,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 
 ## 11. Implementation phases
 
-- [ ] **Phase 0 — Record decisions:** update UI_UX_REDESIGN.md, this plan, and README navigation summary; mark old four-destination decision superseded.
-- [ ] **Phase 1 — Shell and Home structure:** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving send behavior.
+- [x] **Phase 0 — Record decisions:** update UI_UX_REDESIGN.md, this plan, and README navigation summary; mark old four-destination decision superseded.
+- [~] **Phase 1 — Shell and Home structure (in progress):** replace four destinations with Home/Activity; move Settings behind header menu; combine Nearby and Share composer while preserving send behavior.
 - [ ] **Phase 2 — Home state/composer:** file-first/device-first flows, persistent selection, validation, removal, verified drag/drop, responsive Send summary.
 - [ ] **Phase 3 — Activity consolidation:** merge approvals, active work, session outcomes with truthful labels.
 - [ ] **Phase 4 — Incoming attention:** safe request queue, in-app approval, GNOME notifications, re-entry behavior.
