@@ -506,7 +506,7 @@ pub(in crate::ui) fn page_heading(title: &str, description: &str) -> gtk::Box {
     heading.append(
         &gtk::Label::builder()
             .label(description)
-            .css_classes(["dim-label"])
+            .css_classes(["dim-label", "viloja-help-text"])
             .xalign(0.0)
             .wrap(true)
             .build(),
