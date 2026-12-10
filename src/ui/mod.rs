@@ -200,6 +200,7 @@ fn build_ui(app: &adw::Application) {
         &nearby_device_rows,
         &known_devices,
         &backend_registry,
+        &selected_device,
         &nearby_click,
     );
     let discovery_status = nearby_page.discovery_status.clone();
@@ -255,6 +256,7 @@ fn build_ui(app: &adw::Application) {
             &nearby_empty_for_refresh,
             &devices_for_refresh.borrow(),
             &registry_for_refresh.borrow(),
+            &selected_for_refresh,
             &nearby_cb_for_refresh,
         );
         status_for_refresh.set_label("Scanning for nearby devices…");
