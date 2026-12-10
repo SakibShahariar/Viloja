@@ -61,6 +61,8 @@ pub(super) type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
 pub(super) type RetryRequests =
     Rc<RefCell<HashMap<backend::TransferId, (DeviceSelection, Vec<PathBuf>)>>>;
 pub(super) type RetryCallback = Rc<RefCell<Option<Box<dyn Fn(backend::TransferId)>>>>;
+pub(super) type CancelCallback =
+    Rc<RefCell<Option<Box<dyn Fn(backend::BackendId, backend::TransferId)>>>>;
 
 pub(super) fn prune_selected_device(
     selected: &SelectedDevice,
@@ -177,6 +179,7 @@ pub(super) fn render_recent_transfers(
     transfers: &[backend::TransferSnapshot],
     retry_requests: &RetryRequests,
     retry_callback: &RetryCallback,
+    cancel_callback: &CancelCallback,
 ) {
     clear_group(group, rows);
     if transfers.is_empty() {
@@ -204,6 +207,20 @@ pub(super) fn render_recent_transfers(
             .title(&transfer.id.0)
             .subtitle(&subtitle)
             .build();
+        if cancellable(transfer) {
+            let cancel = gtk::Button::with_label("Cancel");
+            cancel.add_css_class("flat");
+            let callback = cancel_callback.clone();
+            let backend_id = transfer.backend.clone();
+            let transfer_id = transfer.id.clone();
+            cancel.connect_clicked(move |button| {
+                button.set_sensitive(false);
+                if let Some(callback) = callback.borrow().as_ref() {
+                    callback(backend_id.clone(), transfer_id.clone());
+                }
+            });
+            row.add_suffix(&cancel);
+        }
         if transfer_is_retryable(&transfer.state)
             && retry_requests.borrow().contains_key(&transfer.id)
         {
@@ -237,10 +254,23 @@ pub(super) fn transfer_progress_summary(transfer: &backend::TransferSnapshot) ->
     }
 }
 
+pub(super) fn cancellable(transfer: &backend::TransferSnapshot) -> bool {
+    if transfer.backend.0 != "quickshare" {
+        return false;
+    }
+    matches!(
+        transfer.state,
+        backend::TransferState::AwaitingApproval
+            | backend::TransferState::Queued
+            | backend::TransferState::InProgress
+    )
+}
+
 pub(super) fn render_transfer_activity(
     group: &adw::PreferencesGroup,
     rows: &GroupRows,
     transfers: &[backend::TransferSnapshot],
+    cancel_callback: &CancelCallback,
 ) {
     clear_group(group, rows);
     if transfers.is_empty() {
@@ -289,6 +319,20 @@ pub(super) fn render_transfer_activity(
                 backend::TransferState::InProgress => unreachable!(),
             };
             row.add_prefix(&gtk::Image::from_icon_name(icon));
+        }
+        if cancellable(transfer) {
+            let cancel = gtk::Button::with_label("Cancel");
+            cancel.add_css_class("flat");
+            let callback = cancel_callback.clone();
+            let backend_id = transfer.backend.clone();
+            let transfer_id = transfer.id.clone();
+            cancel.connect_clicked(move |button| {
+                button.set_sensitive(false);
+                if let Some(callback) = callback.borrow().as_ref() {
+                    callback(backend_id.clone(), transfer_id.clone());
+                }
+            });
+            row.add_suffix(&cancel);
         }
         if let Some(percent) = transfer.progress_percent() {
             let progress = gtk::ProgressBar::builder()

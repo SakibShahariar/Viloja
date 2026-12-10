@@ -104,6 +104,7 @@ fn build_ui(app: &adw::Application) {
         Rc::new(RefCell::new(Vec::new()));
     let retry_requests: RetryRequests = Rc::new(RefCell::new(HashMap::new()));
     let retry_callback: RetryCallback = Rc::new(RefCell::new(None));
+    let cancel_callback: CancelCallback = Rc::new(RefCell::new(None));
     let file_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
     let recent_rows: GroupRows = Rc::new(RefCell::new(Vec::new()));
     let send_device_rows: FlowRows = Rc::new(RefCell::new(Vec::new()));
@@ -286,6 +287,7 @@ fn build_ui(app: &adw::Application) {
     let transfers_for_events = recent_transfers.clone();
     let retry_requests_for_events = retry_requests.clone();
     let retry_callback_for_events = retry_callback.clone();
+    let cancel_callback_for_events = cancel_callback.clone();
     let recent_group_for_events = recent_group.clone();
     let recent_rows_for_events = recent_rows.clone();
     let activity_group_for_events = transfer_activity_group.clone();
@@ -559,11 +561,13 @@ fn build_ui(app: &adw::Application) {
                         &transfers_for_events.borrow(),
                         &retry_requests_for_events,
                         &retry_callback_for_events,
+                        &cancel_callback_for_events,
                     );
                     render_transfer_activity(
                         &activity_group_for_events,
                         &activity_rows_for_events,
                         &transfers_for_events.borrow(),
+                        &cancel_callback_for_events,
                     );
                     redraw_device_views(
                         &devices_for_events.borrow(),
@@ -710,6 +714,7 @@ fn build_ui(app: &adw::Application) {
         &transfer_activity_group,
         &transfer_activity_rows,
         &recent_transfers.borrow(),
+        &cancel_callback,
     );
     incoming_group.add(&incoming_status);
     render_incoming_requests(
@@ -885,7 +890,7 @@ fn build_ui(app: &adw::Application) {
         chooser.show();
     });
 
-    let do_send = {
+    let do_send: Rc<dyn Fn(DeviceSelection)> = {
         let backends = backends.clone();
         let files = selected_files.clone();
         let button = send_button.clone();
@@ -906,6 +911,7 @@ fn build_ui(app: &adw::Application) {
         let selected_device = selected_device.clone();
         let selected_device_available = selected_device_available.clone();
         let known_devices = known_devices.clone();
+        let cancel_callback = cancel_callback.clone();
         Rc::new(move |selection: DeviceSelection| {
             let files_for_request = files.borrow().clone();
             let files_for_retry = files_for_request.clone();
@@ -947,6 +953,7 @@ fn build_ui(app: &adw::Application) {
             let activity_group = activity_group.clone();
             let activity_rows = activity_rows.clone();
             let known_devices = known_devices.clone();
+            let cancel_callback = cancel_callback.clone();
             glib::MainContext::default().spawn_local(async move {
                 let adapter = backends.borrow_mut()[index].take();
                 let Some(mut adapter) = adapter else {
@@ -1008,11 +1015,13 @@ fn build_ui(app: &adw::Application) {
                                 &transfers.borrow(),
                                 &retry_requests,
                                 &retry_callback,
+                                &cancel_callback,
                             );
                             render_transfer_activity(
                                 &activity_group,
                                 &activity_rows,
                                 &transfers.borrow(),
+                                &cancel_callback,
                             );
                         }
                     }
@@ -1064,11 +1073,13 @@ fn build_ui(app: &adw::Application) {
                             &transfers.borrow(),
                             &retry_requests,
                             &retry_callback,
+                            &cancel_callback,
                         );
                         render_transfer_activity(
                             &activity_group,
                             &activity_rows,
                             &transfers.borrow(),
+                            &cancel_callback,
                         );
                     }
                 }
@@ -1125,6 +1136,37 @@ fn build_ui(app: &adw::Application) {
         }
     }));
 
+    *cancel_callback.borrow_mut() = Some(Box::new({
+        let backends = backends.clone();
+        let status = incoming_status.clone();
+        move |backend_id, transfer_id| {
+            let index = backends.borrow().iter().position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|adapter| adapter.id() == backend_id)
+            });
+            let Some(index) = index else {
+                status.set_subtitle("The backend for this transfer is not available.");
+                return;
+            };
+            let adapter = backends.borrow_mut()[index].take();
+            let Some(mut adapter) = adapter else {
+                status.set_subtitle("The backend for this transfer is not available.");
+                return;
+            };
+            status.set_subtitle("Cancelling transfer…");
+            let backends = backends.clone();
+            let status = status.clone();
+            glib::MainContext::default().spawn_local(async move {
+                let result = adapter.cancel_transfer(&transfer_id).await;
+                backends.borrow_mut()[index] = Some(adapter);
+                match result {
+                    Ok(()) => status.set_subtitle("Cancellation submitted."),
+                    Err(error) => status.set_subtitle(error.user_message()),
+                }
+            });
+        }
+    }));
+
     *send_callback.borrow_mut() = Some(Box::new({
         let selected = selected_device.clone();
         let status = selection_status.clone();
@@ -1140,11 +1182,12 @@ fn build_ui(app: &adw::Application) {
     }));
 
     let device_for_button = selected_device.clone();
+    let do_send_for_button = do_send.clone();
     send_button.connect_clicked(move |_| {
         let Some(selection) = device_for_button.borrow().clone() else {
             return;
         };
-        do_send(selection);
+        do_send_for_button(selection);
     });
 
     *decision_callback.borrow_mut() = Some(Box::new({

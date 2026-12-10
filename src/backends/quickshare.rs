@@ -39,6 +39,12 @@ enum Command {
         local_id: String,
         decision: IncomingDecision,
     },
+    Cancel {
+        remote_id: String,
+        local_id: String,
+        device: Device,
+        direction: TransferDirection,
+    },
     Stop(oneshot::Sender<()>),
 }
 
@@ -183,8 +189,8 @@ pub(crate) fn backend_snapshot(state: BackendState) -> BackendSnapshot {
             discovery: true,
             send_files: true,
             receive_files: true,
-            cancel_outgoing: false,
-            cancel_incoming: false,
+            cancel_outgoing: true,
+            cancel_incoming: true,
             pairing: false,
             router_free_transfer: false,
         },
@@ -685,6 +691,59 @@ fn runtime_loop(
                                 }
                             }
                         }
+                        Some(Command::Cancel {
+                            remote_id,
+                            local_id,
+                            device,
+                            direction,
+                        }) => {
+                            let failed = service.message_sender.send(ChannelMessage {
+                                id: remote_id.clone(),
+                                direction: ChannelDirection::FrontToLib,
+                                action: Some(ChannelAction::CancelTransfer),
+                                state: None,
+                                meta: None,
+                                rtype: None,
+                            }).is_err();
+                            let removed_meta = if direction == TransferDirection::Incoming {
+                                incoming_transfer_ids
+                                    .lock()
+                                    .expect("incoming transfer lock poisoned")
+                                    .remove(&remote_id);
+                                incoming_meta
+                                    .lock()
+                                    .expect("incoming metadata lock poisoned")
+                                    .remove(&local_id)
+                            } else {
+                                let _ = remove_outgoing_transfer(
+                                    &outgoing_transfers,
+                                    &remote_id,
+                                    &local_id,
+                                );
+                                None
+                            };
+                            if let Some(meta) = removed_meta.as_ref() {
+                                let _ = cleanup_partial_files(&download_dir, meta);
+                            }
+                            let _ = events.send(BackendEvent::TransferUpdated(TransferSnapshot {
+                                id: TransferId(local_id),
+                                backend: BackendId(BACKEND_ID.into()),
+                                device,
+                                direction,
+                                state: if failed {
+                                    TransferState::Failed {
+                                        reason: "Quick Share could not cancel the transfer".into(),
+                                        retryable: true,
+                                    }
+                                } else {
+                                    TransferState::Cancelled
+                                },
+                                bytes_transferred: 0,
+                                total_bytes: removed_meta
+                                    .as_ref()
+                                    .and_then(|meta| meta.total_bytes),
+                            }));
+                        }
                         Some(Command::Stop(ack)) => {
                             stop_ack = Some(ack);
                             break;
@@ -1070,9 +1129,95 @@ impl SharingBackend for QuickShareBackend {
 
     fn cancel_transfer<'a>(
         &'a mut self,
-        _transfer_id: &'a TransferId,
+        transfer_id: &'a TransferId,
     ) -> BackendFuture<'a, Result<(), BackendError>> {
-        Box::pin(async move { Err(self.unsupported()) })
+        let backend_id = self.id();
+        let local_id = transfer_id.0.clone();
+        let outgoing = self
+            .outgoing_transfers
+            .lock()
+            .expect("outgoing transfer lock poisoned")
+            .values()
+            .flat_map(|queue| queue.iter())
+            .find(|transfer| transfer.id == local_id)
+            .cloned();
+        let incoming = self
+            .incoming_meta
+            .lock()
+            .expect("incoming metadata lock poisoned")
+            .get(&local_id)
+            .cloned();
+        let remote_id = if outgoing.is_some() {
+            self.outgoing_transfers
+                .lock()
+                .expect("outgoing transfer lock poisoned")
+                .iter()
+                .find_map(|(remote, queue)| {
+                    queue
+                        .iter()
+                        .find(|transfer| transfer.id == local_id)
+                        .map(|_| remote.clone())
+                })
+        } else {
+            self.incoming_transfer_ids
+                .lock()
+                .expect("incoming transfer lock poisoned")
+                .iter()
+                .find(|(_, local)| **local == local_id)
+                .map(|(remote, _)| remote.clone())
+        };
+        let commands = self.commands.clone();
+        Box::pin(async move {
+            let direction = if outgoing.is_some() {
+                TransferDirection::Outgoing
+            } else {
+                TransferDirection::Incoming
+            };
+            let device = if let Some(transfer) = outgoing {
+                transfer.device
+            } else if let Some(device) = incoming.as_ref().and_then(|meta| meta.device.clone()) {
+                device
+            } else {
+                return Err(BackendError::new(
+                    backend_id,
+                    BackendErrorKind::InvalidRequest,
+                    "transfer is not cancellable",
+                    false,
+                ));
+            };
+            let Some(remote_id) = remote_id else {
+                return Err(BackendError::new(
+                    backend_id,
+                    BackendErrorKind::InvalidRequest,
+                    "transfer is not cancellable",
+                    false,
+                ));
+            };
+            let commands = commands.ok_or_else(|| {
+                BackendError::new(
+                    backend_id.clone(),
+                    BackendErrorKind::ServiceUnavailable,
+                    "adapter is not running",
+                    true,
+                )
+            })?;
+            commands
+                .send(Command::Cancel {
+                    remote_id,
+                    local_id: local_id.clone(),
+                    device,
+                    direction,
+                })
+                .map_err(|_| {
+                    BackendError::new(
+                        backend_id,
+                        BackendErrorKind::ServiceUnavailable,
+                        "adapter stopped while cancelling",
+                        true,
+                    )
+                })?;
+            Ok(())
+        })
     }
 }
 
