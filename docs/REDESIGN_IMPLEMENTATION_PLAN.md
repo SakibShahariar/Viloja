@@ -189,3 +189,6 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - **DD-007 — Incoming requests are global attention items.** Surface them regardless of current page without stealing focus or losing queued requests.
 - **DD-008 — Activity is session-only for now.** Do not imply durable history until persistence exists.
 - **DD-009 — Incremental architecture refactor.** Decompose UI orchestration into page/state/component modules without a risky rewrite.
+
+### Settings persistence follow-up
+- [x] Download-folder changes persist before runtime state changes; persistence failures leave the previous folder active and are surfaced by Settings.
