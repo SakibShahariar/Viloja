@@ -74,10 +74,18 @@ pub(super) struct DeviceSelection {
 /// FIFO of operations waiting for a backend adapter. The active set is
 /// separate from the pending queues so an empty queue can transition to idle
 /// without leaving a stale worker marker behind.
-#[derive(Default)]
 pub(super) struct BackendOperationQueue<T> {
     pending: HashMap<backend::BackendId, std::collections::VecDeque<T>>,
     active: std::collections::HashSet<backend::BackendId>,
+}
+
+impl<T> Default for BackendOperationQueue<T> {
+    fn default() -> Self {
+        Self {
+            pending: HashMap::new(),
+            active: std::collections::HashSet::new(),
+        }
+    }
 }
 
 impl<T> BackendOperationQueue<T> {
