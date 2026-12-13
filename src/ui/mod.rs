@@ -617,9 +617,25 @@ fn build_ui(app: &adw::Application) {
 
     let backends_for_close = backends.clone();
     let locks_for_close = backend_locks.clone();
+    let window_for_close = window.clone();
+    let shutdown_started = Rc::new(Cell::new(false));
+    let shutdown_complete = Rc::new(Cell::new(false));
     window.connect_close_request(move |_| {
-        stop_backends(backends_for_close.clone(), locks_for_close.clone());
-        glib::Propagation::Proceed
+        if shutdown_complete.get() {
+            return glib::Propagation::Proceed;
+        }
+        if !shutdown_started.replace(true) {
+            let backends = backends_for_close.clone();
+            let locks = locks_for_close.clone();
+            let window = window_for_close.clone();
+            let shutdown_complete = shutdown_complete.clone();
+            glib::MainContext::default().spawn_local(async move {
+                stop_backends(backends, locks).await;
+                shutdown_complete.set(true);
+                window.close();
+            });
+        }
+        glib::Propagation::Stop
     });
 
     // Home combines nearby discovery and the share composer in one workspace.
