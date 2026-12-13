@@ -27,6 +27,9 @@ fn build_ui(app: &adw::Application) {
     // The application only knows the shared contract and the neutral adapter
     // factory; it never constructs a protocol-specific backend itself.
     let available_backends = backends::default_backends();
+    let backend_ids: Rc<Vec<backend::BackendId>> = Rc::new(
+        available_backends.iter().map(|adapter| adapter.id()).collect(),
+    );
     let mut initial_registry = backend::BackendRegistry::default();
     for adapter in &available_backends {
         initial_registry.register(adapter.snapshot());
@@ -953,6 +956,7 @@ fn build_ui(app: &adw::Application) {
     let do_send: Rc<dyn Fn(DeviceSelection, Option<backend::TransferId>)> = {
         let backends = backends.clone();
         let backend_locks = backend_locks.clone();
+        let backend_ids = backend_ids.clone();
         let files = selected_files.clone();
         let button = send_button.clone();
         let result = send_result_status.clone();
@@ -981,10 +985,7 @@ fn build_ui(app: &adw::Application) {
                 return;
             }
             let backend_id = selection.backend.clone();
-            let index = backends.borrow().iter().position(|slot| {
-                slot.as_ref()
-                    .is_some_and(|adapter| adapter.id() == backend_id)
-            });
+            let index = backend_ids.iter().position(|id| id == &backend_id);
             let Some(index) = index else {
                 result.set_subtitle("The backend for this device is not available.");
                 return;
@@ -1207,12 +1208,10 @@ fn build_ui(app: &adw::Application) {
     *cancel_callback.borrow_mut() = Some(Box::new({
         let backends = backends.clone();
         let backend_locks = backend_locks.clone();
+        let backend_ids = backend_ids.clone();
         let status = incoming_status.clone();
         move |backend_id, transfer_id| {
-            let index = backends.borrow().iter().position(|slot| {
-                slot.as_ref()
-                    .is_some_and(|adapter| adapter.id() == backend_id)
-            });
+            let index = backend_ids.iter().position(|id| id == &backend_id);
             let Some(index) = index else {
                 status.set_subtitle("The backend for this transfer is not available.");
                 return;
@@ -1270,10 +1269,7 @@ fn build_ui(app: &adw::Application) {
         let reservations: Rc<RefCell<HashMap<backend::BackendId, HashSet<backend::TransferId>>>> =
             Rc::new(RefCell::new(HashMap::new()));
         move |backend_id, transfer_id, decision| {
-            let index = backends.borrow().iter().position(|slot| {
-                slot.as_ref()
-                    .is_some_and(|adapter| adapter.id() == backend_id)
-            });
+            let index = backend_ids.iter().position(|id| id == &backend_id);
             let Some(index) = index else {
                 status.set_subtitle("The backend for this request is not available.");
                 return;
