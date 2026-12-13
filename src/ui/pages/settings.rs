@@ -7,6 +7,7 @@ use std::sync::mpsc::Sender;
 pub(in crate::ui) fn build(
     window: &adw::ApplicationWindow,
     backends: &BackendSlots,
+    backend_locks: &BackendLocks,
     event_sender: &Sender<crate::backend::BackendEvent>,
     refresh_button: &gtk::Button,
     settings_backend_cards: &adw::PreferencesGroup,
@@ -93,7 +94,7 @@ pub(in crate::ui) fn build(
                     match backends::set_download_directory(path.clone()) {
                         Ok(()) => {
                             folder_row.set_subtitle(&path.to_string_lossy());
-                            restart_backends(backends.clone(), events.clone(), button.clone());
+                            restart_backends(backends.clone(), backend_locks.clone(), events.clone(), button.clone());
                         }
                         Err(error) => {
                             folder_row.set_subtitle(&format!("Cannot use folder: {error}"));
