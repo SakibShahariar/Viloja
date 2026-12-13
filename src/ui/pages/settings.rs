@@ -76,6 +76,7 @@ pub(in crate::ui) fn build(
     let backends_for_folder = backends.clone();
     let events_for_folder = event_sender.clone();
     let button_for_folder = refresh_button.clone();
+    let locks_for_folder = backend_locks.clone();
     choose_folder.connect_activated(move |_| {
         let dialog = gtk::FileChooserNative::new(
             Some("Choose download folder"),
@@ -88,6 +89,7 @@ pub(in crate::ui) fn build(
         let backends = backends_for_folder.clone();
         let events = events_for_folder.clone();
         let button = button_for_folder.clone();
+        let backend_locks = locks_for_folder.clone();
         dialog.connect_response(move |dialog, response| {
             if response == gtk::ResponseType::Accept {
                 if let Some(path) = dialog.file().and_then(|file| file.path()) {
