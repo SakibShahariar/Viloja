@@ -205,6 +205,7 @@ mod operation_queue_tests {
 }
 
 pub(super) type BackendSlots = Rc<RefCell<Vec<Option<Box<dyn backend::SharingBackend>>>>>;
+pub(super) type BackendLocks = Rc<Vec<tokio::sync::Mutex<()>>>;
 pub(super) type SelectedDevice = Rc<RefCell<Option<DeviceSelection>>>;
 pub(super) type RetryRequests =
     Rc<RefCell<HashMap<backend::TransferId, (DeviceSelection, Vec<PathBuf>)>>>;
@@ -1092,24 +1093,26 @@ pub(super) fn render_device_list(
     }
 }
 
-pub(super) fn stop_backends(backends: &BackendSlots) {
-    let adapters: Vec<_> = backends
-        .borrow_mut()
-        .iter_mut()
-        .filter_map(|slot| slot.take())
-        .collect();
-    for mut adapter in adapters {
+pub(super) fn stop_backends(backends: BackendSlots, locks: BackendLocks) {
+    let count = backends.borrow().len();
+    for index in 0..count {
+        let backends = backends.clone();
+        let locks = locks.clone();
         glib::MainContext::default().spawn_local(async move {
-            let _ = adapter.stop().await;
+            let _guard = locks[index].lock().await;
+            let adapter = backends.borrow_mut()[index].take();
+            if let Some(mut adapter) = adapter {
+                let _ = adapter.stop().await;
+                backends.borrow_mut()[index] = Some(adapter);
+            }
         });
     }
 }
 
-/// Restart discovery without racing a newly requested start against an
-/// unfinished stop. Each adapter is taken once and its lifecycle calls are
-/// awaited in order before it is returned to the shared slots.
+/// Restart discovery while holding the same per-backend gate used by transfers.
 pub(super) fn restart_backends(
     backends: BackendSlots,
+    locks: BackendLocks,
     events: std::sync::mpsc::Sender<backend::BackendEvent>,
     refresh_button: gtk::Button,
 ) {
@@ -1125,30 +1128,28 @@ pub(super) fn restart_backends(
 
     let pending = Rc::new(RefCell::new(count));
     for index in 0..count {
-        let Some(mut adapter) = backends.borrow_mut()[index].take() else {
-            *pending.borrow_mut() -= 1;
-            if *pending.borrow() == 0 {
-                refresh_button.set_sensitive(true);
-            }
-            continue;
-        };
         let backends = backends.clone();
+        let locks = locks.clone();
         let events = events.clone();
         let button = refresh_button.clone();
         let pending = pending.clone();
         glib::MainContext::default().spawn_local(async move {
-            let stop_result = adapter.stop().await;
-            let start_result = adapter.start(events).await;
-            backends.borrow_mut()[index] = Some(adapter);
+            let _guard = locks[index].lock().await;
+            let adapter = backends.borrow_mut()[index].take();
+            if let Some(mut adapter) = adapter {
+                let stop_result = adapter.stop().await;
+                let start_result = adapter.start(events).await;
+                backends.borrow_mut()[index] = Some(adapter);
+                if stop_result.is_err() || start_result.is_err() {
+                    diagnostics::record(
+                        DiagnosticLevel::Error,
+                        DiagnosticEvent::BackendDiscoveryFailed,
+                    );
+                }
+            }
             *pending.borrow_mut() -= 1;
             if *pending.borrow() == 0 {
                 button.set_sensitive(true);
-            }
-            if stop_result.is_err() || start_result.is_err() {
-                diagnostics::record(
-                    DiagnosticLevel::Error,
-                    DiagnosticEvent::BackendDiscoveryFailed,
-                );
             }
         });
     }
@@ -1156,6 +1157,7 @@ pub(super) fn restart_backends(
 
 pub(super) fn start_backends(
     backends: BackendSlots,
+    locks: BackendLocks,
     events: std::sync::mpsc::Sender<backend::BackendEvent>,
     refresh_button: gtk::Button,
 ) {
@@ -1171,29 +1173,27 @@ pub(super) fn start_backends(
 
     let pending = Rc::new(RefCell::new(count));
     for index in 0..count {
-        let Some(mut adapter) = backends.borrow_mut()[index].take() else {
-            *pending.borrow_mut() -= 1;
-            if *pending.borrow() == 0 {
-                refresh_button.set_sensitive(true);
-            }
-            continue;
-        };
         let backends = backends.clone();
+        let locks = locks.clone();
         let events = events.clone();
         let button = refresh_button.clone();
         let pending = pending.clone();
         glib::MainContext::default().spawn_local(async move {
-            let result = adapter.start(events).await;
-            backends.borrow_mut()[index] = Some(adapter);
+            let _guard = locks[index].lock().await;
+            let adapter = backends.borrow_mut()[index].take();
+            if let Some(mut adapter) = adapter {
+                let result = adapter.start(events).await;
+                backends.borrow_mut()[index] = Some(adapter);
+                if result.is_err() {
+                    diagnostics::record(
+                        DiagnosticLevel::Error,
+                        DiagnosticEvent::BackendDiscoveryFailed,
+                    );
+                }
+            }
             *pending.borrow_mut() -= 1;
             if *pending.borrow() == 0 {
                 button.set_sensitive(true);
-            }
-            if result.is_err() {
-                diagnostics::record(
-                    DiagnosticLevel::Error,
-                    DiagnosticEvent::BackendDiscoveryFailed,
-                );
             }
         });
     }
