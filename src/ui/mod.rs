@@ -35,6 +35,9 @@ fn build_ui(app: &adw::Application) {
     let backends: BackendSlots = Rc::new(RefCell::new(
         available_backends.into_iter().map(Some).collect(),
     ));
+    let backend_locks: BackendLocks = Rc::new(
+        (0..backends.borrow().len()).map(|_| tokio::sync::Mutex::new(())).collect(),
+    );
     let (event_sender, event_receiver) = mpsc::channel::<backend::BackendEvent>();
     let known_devices: Rc<RefCell<HashMap<backend::DeviceId, backend::Device>>> =
         Rc::new(RefCell::new(HashMap::new()));
@@ -247,6 +250,7 @@ fn build_ui(app: &adw::Application) {
     let events_for_refresh = event_sender.clone();
     let button_for_refresh = refresh_button.clone();
     let devices_for_refresh = known_devices.clone();
+    let backend_locks_for_refresh = backend_locks.clone();
     let selected_for_refresh = selected_device.clone();
     let selected_available_for_refresh = selected_device_available.clone();
     let selection_status_for_refresh = selection_status.clone();
@@ -278,6 +282,7 @@ fn build_ui(app: &adw::Application) {
         button_for_refresh.set_sensitive(false);
         start_backends(
             backends_for_refresh.clone(),
+            backend_locks_for_refresh.clone(),
             events_for_refresh.clone(),
             button_for_refresh.clone(),
         );
@@ -608,8 +613,9 @@ fn build_ui(app: &adw::Application) {
     });
 
     let backends_for_close = backends.clone();
+    let locks_for_close = backend_locks.clone();
     window.connect_close_request(move |_| {
-        stop_backends(&backends_for_close);
+        stop_backends(backends_for_close.clone(), locks_for_close.clone());
         glib::Propagation::Proceed
     });
 
@@ -752,6 +758,7 @@ fn build_ui(app: &adw::Application) {
 
     // Settings page construction and its local controls live in their own module.
     let settings = pages::settings::build(
+        &backend_locks,
         &window,
         &backends,
         &event_sender,
@@ -1335,7 +1342,7 @@ fn build_ui(app: &adw::Application) {
         }
     }));
 
-    start_backends(backends.clone(), event_sender, refresh_button.clone());
+    start_backends(backends.clone(), backend_locks.clone(), event_sender, refresh_button.clone());
     window.present();
 }
 
