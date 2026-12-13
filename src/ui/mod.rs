@@ -758,9 +758,9 @@ fn build_ui(app: &adw::Application) {
 
     // Settings page construction and its local controls live in their own module.
     let settings = pages::settings::build(
-        &backend_locks,
         &window,
         &backends,
+        &backend_locks,
         &event_sender,
         &refresh_button,
         &settings_backend_cards,
