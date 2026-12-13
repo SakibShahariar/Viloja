@@ -1093,19 +1093,15 @@ pub(super) fn render_device_list(
     }
 }
 
-pub(super) fn stop_backends(backends: BackendSlots, locks: BackendLocks) {
+pub(super) async fn stop_backends(backends: BackendSlots, locks: BackendLocks) {
     let count = backends.borrow().len();
     for index in 0..count {
-        let backends = backends.clone();
-        let locks = locks.clone();
-        glib::MainContext::default().spawn_local(async move {
-            let _guard = locks[index].lock().await;
-            let adapter = backends.borrow_mut()[index].take();
-            if let Some(mut adapter) = adapter {
-                let _ = adapter.stop().await;
-                backends.borrow_mut()[index] = Some(adapter);
-            }
-        });
+        let _guard = locks[index].lock().await;
+        let adapter = backends.borrow_mut()[index].take();
+        if let Some(mut adapter) = adapter {
+            let _ = adapter.stop().await;
+            backends.borrow_mut()[index] = Some(adapter);
+        }
     }
 }
 
