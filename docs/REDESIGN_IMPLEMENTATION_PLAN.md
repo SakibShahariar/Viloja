@@ -177,6 +177,8 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [ ] cargo test --locked
 - [ ] Existing CI checks pass.
 - [ ] Manual Fedora GNOME visual/backend validation completed.
+- [ ] Verify Quick Share mDNS advertisement is present immediately after startup and visible from an Android phone (issue [#57](https://github.com/SakibShahariar/Viloja/issues/57)); source-level startup registration fix is committed, live-device validation remains pending.
+- [ ] Verify Android-to-Fedora transfer with firewalld enabled in the active Wi-Fi zone; document only narrowly scoped firewall requirements.
 - [ ] No speculative protocol behavior introduced.
 
 ## 13. Decision log
