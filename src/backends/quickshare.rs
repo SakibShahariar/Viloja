@@ -1,10 +1,10 @@
-//! Quick Share adapter built on the runtime-verified rquickshare public API.
+//! Quick Share adapter built on the vendored, locally hardened rquickshare API.
 //!
 //! The library runs on its own Tokio thread because it is a Tokio service;
 //! Viloja consumes results through the shared `SharingBackend` event channel on
-//! the GTK main context. Only the verified outbound send path is exposed.
-//! Inbound reception and cancellation stay unsupported until the UI has an
-//! approval flow and the library's partial-file bug is fixed upstream.
+//! the GTK main context. Outbound sending, explicit inbound approval, and
+//! transfer cancellation are exposed through the shared backend contract.
+//! Real Android/Fedora receive validation remains a release gate.
 
 use gio::prelude::SettingsExt;
 use std::collections::{HashMap, VecDeque};
