@@ -639,29 +639,6 @@ fn build_ui(app: &adw::Application) {
     });
 
     // Home combines nearby discovery and the share composer in one workspace.
-
-    // Send files - transfer workspace, not a settings form
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(20)
-        .build();
-
-    content.append(
-        &gtk::Label::builder()
-            .label("Files to send")
-            .css_classes(["title-3"])
-            .xalign(0.0)
-            .build(),
-    );
-    content.append(
-        &gtk::Label::builder()
-            .label("Recipient")
-            .css_classes(["heading"])
-            .xalign(0.0)
-            .build(),
-    );
-    content.append(&selection_status);
-
     let choose_button = gtk::Button::builder()
         .css_classes(["suggested-action"])
         .halign(gtk::Align::Start)
@@ -678,8 +655,6 @@ fn build_ui(app: &adw::Application) {
         .css_classes(["dim-label"])
         .xalign(0.0)
         .build();
-    content.append(&choose_button);
-    content.append(&send_selection_status);
 
     let file_group = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -713,42 +688,17 @@ fn build_ui(app: &adw::Application) {
         &selected_files.borrow(),
         &remove_file_callback,
     );
-    content.append(&file_group);
 
-    let transfer_card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .build();
-    let transfer_status = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    transfer_status.append(&send_result_status);
-    transfer_status.append(&progress_row);
-    transfer_card.append(&send_button);
-    transfer_card.append(&transfer_status);
-    content.append(&transfer_card);
-
-    // Merge discovery and the composer into one scrolling Home workspace.
-    let home = gtk::ScrolledWindow::builder()
-        .vexpand(true)
-        .hexpand(true)
-        .build();
-    let home_clamp = adw::Clamp::builder()
-        .maximum_size(980)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(24)
-        .margin_bottom(32)
-        .build();
-    let home_content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(28)
-        .build();
-    home_content.append(&nearby_content);
-    home_content.append(&content);
-    home_clamp.set_child(Some(&home_content));
-    home.set_child(Some(&home_clamp));
+    let home = pages::home::build(
+        &nearby_content,
+        &selection_status,
+        &choose_button,
+        &send_selection_status,
+        &file_group,
+        &send_button,
+        &send_result_status,
+        &progress_row,
+    );
     stack.add_titled_with_icon(&home, Some("home"), "Home", "document-send-symbolic");
     let choose_for_header = choose_button.clone();
     share_action.connect_clicked(move |_| choose_for_header.emit_clicked());
