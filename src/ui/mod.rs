@@ -689,7 +689,7 @@ fn build_ui(app: &adw::Application) {
         &remove_file_callback,
     );
 
-    let home = pages::home::build(
+    let home_page = pages::home::build(
         &nearby_content,
         &selection_status,
         &choose_button,
@@ -699,6 +699,10 @@ fn build_ui(app: &adw::Application) {
         &send_result_status,
         &progress_row,
     );
+    let home = home_page.root.clone();
+    let home_clamp = home_page.clamp.clone();
+    let home_content = home_page.content.clone();
+    let content = home_page.composer.clone();
     stack.add_titled_with_icon(&home, Some("home"), "Home", "document-send-symbolic");
     let choose_for_header = choose_button.clone();
     share_action.connect_clicked(move |_| choose_for_header.emit_clicked());
