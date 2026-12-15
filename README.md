@@ -18,7 +18,7 @@ Viloja aims to bring nearby-device file sharing and useful phone-to-desktop inte
 
 The Valent adapter is experimental. Discovery and pairing state were verified against Valent 1.0.0.alpha.49 with one paired Android device. Outbound files are submitted through the runtime-verified `share.uris` action, but this D-Bus interface exposes no progress or completion events, so Viloja reports the request as submitted only. Pairing remains managed by Valent; inbound reception through the tested D-Bus interface is unavailable.
 
-The Quick Share adapter supports outbound sends with real progress events and incoming file requests with explicit approval. It validates names and request limits, writes to private temporary files, checks the received byte count against the advertised size, and finalizes files in `~/Downloads/Viloja` without overwriting an existing file. It does not yet verify a cryptographic digest; the UI labels completed Quick Share transfers accordingly. Its receive path still requires live-device validation. Cancellation controls, transfer history, resume, hotspot, Wi-Fi Direct, Bluetooth file transfer, and router-free transfer are not implemented or verified.
+The Quick Share adapter supports outbound sends with real progress events and incoming file requests with explicit approval. It validates names and request limits, writes to private temporary files, checks the received byte count against the advertised size, and finalizes files in `~/Downloads/Viloja` without overwriting an existing file. It does not yet verify a cryptographic digest; the UI labels completed Quick Share transfers accordingly. Its receive path still requires live-device validation. The mDNS service is now registered immediately at backend startup (issue #57); Android visibility and receive behavior still require live-device validation. Cancellation controls, transfer history, resume, hotspot, Wi-Fi Direct, Bluetooth file transfer, and router-free transfer are not implemented or verified.
 
 These statements describe the current capabilities of each adapter; a feature supported by one backend must not be implied for another.
 
@@ -101,7 +101,7 @@ The design direction and page-by-page implementation guidance for the GNOME inte
 
 Viloja will use a shared GNOME interface with separate backend implementations. A backend should report its capabilities and own its protocol-specific discovery, pairing, authentication, and transfer operations. The UI must not assume every backend supports the same features.
 
-See [Architecture](docs/ARCHITECTURE.md), [Feasibility notes](docs/FEASIBILITY.md), and the [proof-of-concept plan](docs/POC_PLAN.md). The current implementation's security boundaries and unimplemented safeguards are recorded in the [security review](docs/SECURITY_REVIEW.md).
+For Android-to-Fedora discovery checks, see [Quick Share troubleshooting](docs/QUICK_SHARE_TROUBLESHOOTING.md). See [Architecture](docs/ARCHITECTURE.md), [Feasibility notes](docs/FEASIBILITY.md), and the [proof-of-concept plan](docs/POC_PLAN.md). The current implementation's security boundaries and unimplemented safeguards are recorded in the [security review](docs/SECURITY_REVIEW.md).
 
 ## License
 
