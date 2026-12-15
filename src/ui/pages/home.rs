@@ -23,6 +23,7 @@ pub(super) fn build(
     let composer = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(20)
+        .css_classes(["card", "viloja-home-composer"])
         .build();
 
     let recipient_section = gtk::Box::builder()
