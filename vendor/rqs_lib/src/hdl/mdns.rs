@@ -68,6 +68,25 @@ impl MDnsServer {
         let mut visibility = *self.visibility_receiver.borrow();
         let mut interval = interval_at(Instant::now() + TICK_INTERVAL, TICK_INTERVAL);
 
+        // The receiver may be cloned after RQS::new() has already published
+        // its initial visibility value. In that case changed() has no pending
+        // notification, so waiting for it leaves the service unadvertised.
+        // Apply the current state before entering the event loop.
+        match visibility {
+            Visibility::Visible => {
+                self.daemon.register(self.service_info.clone())?;
+                info!("{INNER_NAME}: initial mDNS advertisement registered");
+            }
+            Visibility::Temporarily => {
+                self.daemon.register(self.service_info.clone())?;
+                interval.reset();
+                info!("{INNER_NAME}: temporary mDNS advertisement registered");
+            }
+            Visibility::Invisible => {
+                info!("{INNER_NAME}: starting with mDNS visibility disabled");
+            }
+        }
+
         loop {
             tokio::select! {
                 _ = ctk.cancelled() => {
