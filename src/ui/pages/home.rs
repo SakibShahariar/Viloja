@@ -3,6 +3,13 @@ use adw::prelude::*;
 /// Compose the Home workspace from widgets whose state and callbacks are
 /// owned by the application coordinator. This keeps page layout separate from
 /// backend lifecycle and transfer-state orchestration.
+pub(super) struct HomePage {
+    pub(super) root: gtk::ScrolledWindow,
+    pub(super) clamp: adw::Clamp,
+    pub(super) content: gtk::Box,
+    pub(super) composer: gtk::Box,
+}
+
 pub(super) fn build(
     nearby_content: &gtk::Box,
     selection_status: &adw::ActionRow,
@@ -12,7 +19,7 @@ pub(super) fn build(
     send_button: &gtk::Button,
     send_result_status: &adw::ActionRow,
     progress_row: &adw::ActionRow,
-) -> gtk::ScrolledWindow {
+) -> HomePage {
     let composer = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(20)
@@ -83,5 +90,10 @@ pub(super) fn build(
     home_clamp.set_child(Some(&home_content));
     home.set_child(Some(&home_clamp));
 
-    home
+    HomePage {
+        root: home,
+        clamp: home_clamp,
+        content: home_content,
+        composer,
+    }
 }
