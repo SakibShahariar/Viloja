@@ -128,7 +128,7 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [~] **Phase 2 — Home state/composer (in progress):** file-first/device-first flows, persistent recipient selection, reachable-device gating, file removal, and responsive Send summary. Native GTK file-list drag-and-drop is now wired to the same append/deduplicate/render path as the chooser; it accepts local regular files only. CI and manual GNOME drag/drop validation are still pending.
 - [x] **Phase 3 — Activity consolidation:** one Activity destination now contains incoming approvals and session transfer activity; History was removed because durable persistence is not implemented. Continue visual cleanup in Phase 6.
 - [~] **Phase 4 — Incoming attention (partial):** global in-app banner and GNOME notification announce requests; Activity contains explicit Accept/Reject controls; request rows show backend, sender, file count/names, and total size when available. Pending requests cannot be dismissed from the UI. Incoming requests are held in an arrival-ordered in-memory queue; duplicate events refresh metadata in place rather than moving an older request behind newer ones. GNOME notification activation opens Activity, where the full pending queue and request-specific Accept/Reject actions are shown. Approval decisions for the same backend are serialized FIFO; duplicate clicks for a queued or in-flight transfer are ignored, while the controls remain available for retry if another backend operation temporarily owns the adapter. Retry actions now retain their saved request details until the adapter is successfully acquired, so a temporarily busy backend does not consume the retry. A dedicated approval dialog and live GNOME notification validation remain outstanding.
-- [ ] **Phase 5 — Settings dialog:** compact task-oriented layout; only wired settings/capability claims.
+- [x] **Phase 5 — Settings dialog:** implemented as a focused PreferencesWindow with receiving-folder selection/open action, backend capability information, diagnostics controls, About details, and persisted help-text/log-verbosity preferences. Remaining visual refinement belongs to Phase 6.
 - [ ] **Phase 6 — Visual/adaptive polish:** mockup hierarchy, tonal surfaces, compact layout, keyboard/focus, text scaling, light/dark, short-height behavior.
 - [ ] **Phase 7 — Verification:** formatting, locked check/tests and CI; manual Fedora/GNOME and real Android Quick Share send/receive.
 
@@ -179,6 +179,7 @@ Keep protocol-specific semantics in backend adapters. Shared UI models retain ba
 - [ ] Manual Fedora GNOME visual/backend validation completed.
 - [ ] Verify Quick Share mDNS advertisement is present immediately after startup and visible from an Android phone (issue [#57](https://github.com/SakibShahariar/Viloja/issues/57)); source-level startup registration fix is committed, live-device validation remains pending.
 - [ ] Verify Android-to-Fedora transfer with firewalld enabled in the active Wi-Fi zone; document only narrowly scoped firewall requirements.
+- [x] Home workspace composition is isolated in `src/ui/pages/home.rs`; app/backend state remains owned by the coordinator.
 - [ ] No speculative protocol behavior introduced.
 
 ## 13. Decision log
