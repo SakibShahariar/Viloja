@@ -49,6 +49,9 @@ pub(super) fn install_styles() {
             outline: 2px solid alpha(@accent_color, 0.75);\
             outline-offset: -2px;\
             border-radius: 12px;\
+        }\
+        .viloja-home-composer {\
+            padding: 18px;\
         }",
     );
     gtk::style_context_add_provider_for_display(
